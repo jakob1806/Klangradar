@@ -30,6 +30,20 @@ struct ProfileView: View {
     @State private var showsEditorialShell = false
     @State private var showsMarketingShell = ProcessInfo.processInfo.environment["KLANGRADAR_MARKETING_CAPTURE"] == "1"
     @State private var profileDestination: ProfileDestination?
+    @State private var showsDeleteAccountConfirmation = false
+    @State private var isDeletingAccount = false
+    @State private var deleteAccountError: String?
+
+    private func deleteAccount() async {
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        do {
+            try await auth.deleteAccount()
+            biometricProtectionEnabled = false
+        } catch {
+            deleteAccountError = error.localizedDescription
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -321,6 +335,30 @@ struct ProfileView: View {
             }
             Button("Abmelden", role: .destructive) {
                 Task { try? await auth.signOut() }
+            }
+            Button("Konto löschen", systemImage: "trash", role: .destructive) {
+                showsDeleteAccountConfirmation = true
+            }
+            .disabled(isDeletingAccount)
+            .confirmationDialog(
+                "Konto endgültig löschen?",
+                isPresented: $showsDeleteAccountConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Konto endgültig löschen", role: .destructive) {
+                    Task { await deleteAccount() }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Dein Konto und alle damit verbundenen Daten (Listen, gefolgte Künstler, Konzertbesuche, Einstellungen) werden dauerhaft gelöscht. Das kann nicht rückgängig gemacht werden.")
+            }
+            .alert(
+                "Konto konnte nicht gelöscht werden",
+                isPresented: Binding(get: { deleteAccountError != nil }, set: { if !$0 { deleteAccountError = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteAccountError ?? "")
             }
         case let .failed(message):
             Label(message, systemImage: "exclamationmark.triangle")

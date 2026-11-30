@@ -94,6 +94,15 @@ final class AuthStore: ObservableObject {
         apply(try await service.signInAnonymously())
     }
 
+    /// Löscht den Account endgültig und startet danach wie nach einem
+    /// Logout mit einer frischen anonymen Session.
+    func deleteAccount() async throws {
+        guard let service else { throw AuthStoreError.unavailable }
+        try await service.deleteAccount()
+        state = .loading
+        apply(try await service.signInAnonymously())
+    }
+
     func updateEmail(_ email: String) async throws {
         guard let service else { throw AuthStoreError.unavailable }
         try await service.updateEmail(email)

@@ -182,6 +182,32 @@ actor AuthService {
         try keychain.delete(account: sessionAccount)
     }
 
+    /// Löscht den Account endgültig über die bestehende RPC
+    /// `public.delete_my_account()` (SECURITY DEFINER, löscht `auth.users`
+    /// des aufrufenden Nutzers samt per FK verknüpfter Daten). Apple
+    /// verlangt diese Funktion in jeder App mit Account-Erstellung
+    /// (App Review Guideline 5.1.1(v)). Danach wird die lokale Session
+    /// verworfen, ein Logout-Request ist nicht mehr nötig.
+    func deleteAccount() async throws {
+        guard let session = cachedSession else { throw AuthStoreError.unavailable }
+        let url = configuration.supabaseURL
+            .appendingPathComponent("rest/v1/rpc")
+            .appendingPathComponent("delete_my_account")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Data("{}".utf8)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(configuration.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await client.data(for: request)
+        guard 200..<300 ~= response.statusCode else {
+            let message = (try? JSONDecoder().decode(AuthErrorResponse.self, from: data))?.message
+            throw AuthServiceError.server(message ?? "Das Konto konnte nicht gelöscht werden. Bitte versuche es erneut.")
+        }
+        cachedSession = nil
+        try? keychain.delete(account: sessionAccount)
+    }
+
     func updateEmail(_ email: String) async throws {
         try await updateUser(["email": .string(email)])
     }
