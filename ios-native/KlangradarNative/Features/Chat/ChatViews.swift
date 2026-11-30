@@ -186,6 +186,9 @@ struct ChatThreadView: View {
     @State private var lastTypingPing = Date.distantPast
     @State private var idleRounds = 0
     @State private var meetingFor: SocialEvent?
+    @State private var reportingMessage: ChatMessage?
+    @State private var blockingSender: ChatMessage?
+    @State private var moderationNotice: String?
     @FocusState private var inputFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -288,6 +291,31 @@ struct ChatThreadView: View {
                     Button(option) { Task { await sendText("📍 Treffpunkt für „\(event.title)“: \(option)") } }
                 }
             }
+        }
+        // App Review 1.2: einzelne Nachrichten melden, Absender blockieren.
+        .confirmationDialog("Warum möchtest du diese Nachricht melden?", isPresented: Binding(get: { reportingMessage != nil }, set: { if !$0 { reportingMessage = nil } }), titleVisibility: .visible) {
+            if let message = reportingMessage {
+                Button("Belästigung oder Beleidigung") { Task { await report(message, "harassment") } }
+                Button("Unangemessener Inhalt") { Task { await report(message, "inappropriate") } }
+                Button("Spam") { Task { await report(message, "spam") } }
+                Button("Anderer Grund") { Task { await report(message, "other") } }
+                Button("Abbrechen", role: .cancel) {}
+            }
+        } message: {
+            Text("Wir prüfen Meldungen in der Regel innerhalb von 24 Stunden.")
+        }
+        .confirmationDialog("\(blockingSender?.senderName ?? "Person") blockieren?", isPresented: Binding(get: { blockingSender != nil }, set: { if !$0 { blockingSender = nil } }), titleVisibility: .visible) {
+            if let message = blockingSender {
+                Button("Blockieren", role: .destructive) { Task { await blockSender(message) } }
+                Button("Abbrechen", role: .cancel) {}
+            }
+        } message: {
+            Text("Ihr könnt euch dann keine Nachrichten mehr schicken, und ihre Nachrichten werden dir nicht mehr angezeigt. Rückgängig machen unter Profil → Blockierte Personen.")
+        }
+        .alert("Klangradar", isPresented: Binding(get: { moderationNotice != nil }, set: { if !$0 { moderationNotice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(moderationNotice ?? "")
         }
         .onChange(of: draft) { _, value in
             guard !value.isEmpty, Date.now.timeIntervalSince(lastTypingPing) > 4,
@@ -451,6 +479,11 @@ struct ChatThreadView: View {
                     if isMine {
                         Divider()
                         overlayAction("Löschen", "trash", role: .destructive) { Task { await delete(message) } }
+                    } else if !message.deleted, message.senderID != nil {
+                        Divider()
+                        overlayAction("Melden", "exclamationmark.bubble") { reportingMessage = message }
+                        Divider()
+                        overlayAction("Blockieren", "hand.raised", role: .destructive) { blockingSender = message }
                     }
                 }
                 .frame(width: 220)
@@ -520,7 +553,7 @@ struct ChatThreadView: View {
             Haptics.light()
             await load()
         } catch {
-            self.error = "Nachricht konnte nicht gesendet werden."
+            self.error = Self.sendErrorText(error, fallback: "Nachricht konnte nicht gesendet werden.")
         }
     }
 
@@ -549,7 +582,7 @@ struct ChatThreadView: View {
             Haptics.light()
             await load()
         } catch {
-            self.error = "Foto konnte nicht gesendet werden."
+            self.error = Self.sendErrorText(error, fallback: "Foto konnte nicht gesendet werden.")
         }
     }
 
@@ -568,7 +601,7 @@ struct ChatThreadView: View {
         } catch {
             draft = text
             replyingTo = reply
-            self.error = "Nachricht konnte nicht gesendet werden."
+            self.error = Self.sendErrorText(error, fallback: "Nachricht konnte nicht gesendet werden.")
         }
     }
 
@@ -583,6 +616,39 @@ struct ChatThreadView: View {
         guard let repository = SocialStore.shared.repository, let token = SocialStore.shared.token else { return }
         try? await repository.chatDelete(message.id, token: token)
         await load()
+    }
+
+    private func report(_ message: ChatMessage, _ reason: String) async {
+        guard let repository = SocialStore.shared.repository, let token = SocialStore.shared.token else { return }
+        do {
+            try await repository.chatReportMessage(message.id, reason: reason, token: token)
+            moderationNotice = "Danke für deine Meldung. Wir prüfen die Nachricht in der Regel innerhalb von 24 Stunden. Du kannst \(message.senderName) zusätzlich blockieren."
+        } catch {
+            moderationNotice = "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut oder schreib an jakob@klangradar.com."
+        }
+    }
+
+    private func blockSender(_ message: ChatMessage) async {
+        guard let senderID = message.senderID, let repository = SocialStore.shared.repository, let token = SocialStore.shared.token else { return }
+        do {
+            try await repository.blockUser(senderID, token: token)
+            moderationNotice = "\(message.senderName) ist blockiert."
+            await load()
+        } catch {
+            moderationNotice = "Blockieren hat nicht geklappt. Bitte versuche es erneut."
+        }
+    }
+
+    /// Übersetzt Server-Ablehnungen aus chat_send (Filter, Blockade).
+    private static func sendErrorText(_ error: Error, fallback: String) -> String {
+        let text = String(describing: error)
+        if text.contains("objectionable") {
+            return "Diese Nachricht enthält Formulierungen, die gegen unsere Verhaltensregeln verstoßen, und wurde nicht gesendet."
+        }
+        if text.contains("blocked") {
+            return "Du kannst dieser Person keine Nachrichten senden."
+        }
+        return fallback
     }
 }
 
