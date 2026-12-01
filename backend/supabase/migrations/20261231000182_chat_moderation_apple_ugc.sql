@@ -25,7 +25,7 @@ as $$
       '(^|[^a-z])('
       -- Deutsch
       || 'hurensohn|hure|wichser|fotze|missgeburt|spast|spasti|schwuchtel|kanake|neger|nigger|'
-      || 'judensau|kinderficker|vergewaltig|ich bring dich um|ich toete dich|halt die fresse|'
+      || 'judensau|kinderficker|ich bring dich um|ich toete dich|halt die fresse|'
       || 'arschloch|drecksau|schlampe|nutte|'
       -- Englisch
       || 'motherfucker|fuck you|cunt|faggot|retard|whore|slut|kill yourself|kys'
@@ -122,7 +122,7 @@ create or replace function public.report_chat_message(p_message uuid, p_reason t
  security definer
  set search_path to 'public'
 as $function$
-declare v_msg record;
+declare v_msg record; v_reason text := lower(coalesce(nullif(btrim(p_reason), ''), 'other'));
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   select m.id, m.conversation_id, m.sender_id, m.kind, m.body, m.image_path into v_msg
@@ -130,8 +130,13 @@ begin
   if v_msg.id is null or not is_chat_member(v_msg.conversation_id) then raise exception 'not_found'; end if;
   if v_msg.sender_id = auth.uid() then raise exception 'own_message'; end if;
   insert into user_reports(reporter_id, reported_id, reason, message)
-  values (auth.uid(), v_msg.sender_id, coalesce(nullif(btrim(p_reason), ''), 'other'),
-          'Chat-Nachricht ' || v_msg.id::text || ' (' || v_msg.kind || '): '
+  -- user_reports.reason erlaubt nur spam|inappropriate|impersonation|other;
+  -- andere Gründe (z. B. harassment) landen als inappropriate, der
+  -- ursprüngliche Grund steht im Meldungstext.
+  values (auth.uid(), v_msg.sender_id,
+          case when v_reason in ('spam', 'inappropriate', 'impersonation', 'other') then v_reason else 'inappropriate' end,
+          case when v_reason in ('spam', 'inappropriate', 'impersonation', 'other') then '' else '[' || left(v_reason, 40) || '] ' end
+          || 'Chat-Nachricht ' || v_msg.id::text || ' (' || v_msg.kind || '): '
           || coalesce(left(v_msg.body, 1000), '') || coalesce(' [Bild: ' || v_msg.image_path || ']', ''));
 end; $function$;
 

@@ -73,3 +73,4 @@ doppelt gebaute Features (Coach vs. Personal Concierge), ein komplett
 | Claude | 2026-11-02 | claude/bildabdeckung | Konzertbilder aus Importquellen, Komponist-Ersatzbild, Prüfansicht /media/pruefen, Fehlzuordnungen, harvest-artist-photos (Migration 148) |
 | Claude | 2026-11-02 | claude/mitteilungen-neu | Mitteilungen nach Konzept: Budget/Woche, gebündelt, 1 Erinnerung pro Konzert, neue Einstellungen iOS+Flutter, Glocke je Gefolgtem (Migration 147) |
 | Claude | 2026-11-02 | claude/laughing-goodall-2ordj6 | iOS-Ausbau in Paketen: Links/Siri Spielstätten, Anreise+Wetter nur bei Besuch, TipKit, Kontrollzentrum, Mitteilungsaktionen, iPad, Wallet, Suche/Werke/Ähnliches, Gruppenplan, SharePlay, A11y, Englisch (davor #430/#431 gemergt) |
+| Claude | 2026-12-01 | claude/apple-review-compliance | App Review 1.2: Chat-Nachrichten melden, Blockieren wirkt im Chat, Inhaltsfilter beim Senden (Migration 182, live); UI-Test erkennt senkrechte Tab-Leiste (iOS 27) |
