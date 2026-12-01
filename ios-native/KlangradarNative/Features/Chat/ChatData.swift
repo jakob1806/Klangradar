@@ -188,6 +188,13 @@ extension UserRepository {
         ], accessToken: token)
     }
 
+    /// Meldet eine fremde Nachricht (App Review 1.2). Landet in user_reports.
+    func chatReportMessage(_ messageID: UUID, reason: String, token: String) async throws {
+        let _: JSONValue = try await client.rpc("report_chat_message", parameters: [
+            "p_message": .string(messageID.uuidString), "p_reason": .string(reason)
+        ], accessToken: token)
+    }
+
     func chatDelete(_ messageID: UUID, token: String) async throws {
         let _: JSONValue = try await client.rpc("chat_delete_message", parameters: ["p_message": .string(messageID.uuidString)], accessToken: token)
     }

@@ -31,7 +31,7 @@ final class KlangradarNativeUITests: XCTestCase {
     private func tapTab(_ name: String) {
         let order = ["Home", "Suche", "Karte", "Kalender", "Profil"]
         let tabBar = app.tabBars.firstMatch
-        _ = tabBar.waitForExistence(timeout: 10)
+        _ = waitForTabs(timeout: 10)
         // Englische Bezeichnung mitprüfen, falls die App doch englisch startet.
         let english = ["Home": "Home", "Suche": "Search", "Karte": "Map", "Kalender": "Calendar", "Profil": "Profile"][name] ?? name
         let byLabel = NSPredicate(format: "label == %@ OR label == %@ OR identifier == %@", name, english, name)
@@ -39,18 +39,32 @@ final class KlangradarNativeUITests: XCTestCase {
         if inBar.waitForExistence(timeout: 3), inBar.isHittable { inBar.tap(); return }
         let anywhere = app.descendants(matching: .any).matching(byLabel).firstMatch
         if anywhere.exists, anywhere.isHittable { anywhere.tap(); return }
+        guard tabBar.exists else { XCTFail("Tab \(name) nicht gefunden"); return }
         print("Tab \(name) nicht gefunden – Tab-Leiste:\n\(tabBar.debugDescription)")
         let index = CGFloat(order.firstIndex(of: name) ?? 0)
         let dx = (index + 0.5) / CGFloat(order.count)
         tabBar.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
     }
 
-    func testAllTabsOpen() {
+    /// Wartet, bis die Tabs sichtbar sind. Ab iOS 27 zeigt TabView in
+    /// schmalen Fenstern keine klassische Tab-Leiste mehr, sondern eine
+    /// senkrechte Symbolleiste mit Tab-Buttons – beides zählt.
+    private func waitForTabs(timeout: TimeInterval) -> Bool {
         let tabBar = app.tabBars.firstMatch
+        let profileTab = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Profil", "Profile")).firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if tabBar.exists || profileTab.exists { return true }
+            _ = tabBar.waitForExistence(timeout: 1)
+        } while Date() < deadline
+        return tabBar.exists || profileTab.exists
+    }
+
+    func testAllTabsOpen() {
         // 06.11.2026: Auf einem frisch angelegten Simulator (nach Xcode-
         // Update) braucht der erste Start deutlich länger; bei Misserfolg
         // die sichtbare Oberfläche ins Log schreiben.
-        if !tabBar.waitForExistence(timeout: 60) {
+        if !waitForTabs(timeout: 60) {
             print("Tab-Leiste fehlt – sichtbar ist:\n\(app.debugDescription)")
             XCTFail("Tab-Leiste nach 60 s nicht sichtbar")
             return
