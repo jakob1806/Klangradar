@@ -23,8 +23,9 @@ import { requireInternalAuth } from "../_shared/internalAuth.ts";
 // zwischen Paginierungs-Schritten DERSELBEN Quelle, nicht quellenübergreifend.
 // Seit 31.10.2026: Quellen laufen nicht mehr in dieser Instanz, sondern je
 // in einem eigenen ingest-source-Aufruf (dispatch_ingest_source, pg_net).
-// Pro 5-Minuten-Tick höchstens so viele Quellen anstoßen.
-const MAX_DISPATCH_PER_TICK = 8;
+// Pro 20-Minuten-Tick (seit 04.12.2026, vorher 5 Min. mit 8) höchstens so
+// viele Quellen anstoßen.
+const MAX_DISPATCH_PER_TICK = 24;
 // Ein abgebrochener Lauf wird frühestens nach dieser Zeit wiederholt.
 const RETRY_AFTER_KILL_MS = 60 * 60_000;
 // Gleicher Schwellwert wie cleanup_stale_ingestion_runs().
