@@ -14,6 +14,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // request handler too (see core.ts's file comment for the bug that caused).
 import { SUPPORTED_TYPES } from "../ingest-source/core.ts";
 import { requireInternalAuth } from "../_shared/internalAuth.ts";
+import { effectiveFrequencyMinutes, type SourceSchedule } from "./schedule.ts";
 
 // Bewusst niedrig gehalten: viele Quellen könnten dieselbe Ziel-Domain
 // treffen (z.B. mehrere Gasteig-Säle unter derselben Basis-URL), eine hohe
@@ -52,7 +53,7 @@ Deno.serve(async (req) => {
   // gets attempted and fails every single cron run forever, purely as noise.
   const { data: sources, error } = await supabase
     .from("sources")
-    .select("id, last_run_at, crawl_frequency_minutes")
+    .select("id, last_run_at, crawl_frequency_minutes, consecutive_failures")
     .eq("status", "active")
     .in("type", Array.from(SUPPORTED_TYPES))
     // Explizite Obergrenze statt PostgRESTs stillem 1000-Zeilen-Limit —
@@ -75,9 +76,9 @@ Deno.serve(async (req) => {
   // Cron-Rhythmus, wenn keine Kalibrierung vorliegt).
   const now = Date.now();
   const dueSources = (sources ?? []).filter(
-    (s: { last_run_at: string | null; crawl_frequency_minutes: number | null }) => {
+    (s: SourceSchedule) => {
       if (!s.last_run_at) return true;
-      const frequencyMs = (s.crawl_frequency_minutes ?? 1440) * 60_000;
+      const frequencyMs = effectiveFrequencyMinutes(s) * 60_000;
       return now - new Date(s.last_run_at).getTime() >= frequencyMs;
     },
   );
@@ -101,10 +102,7 @@ Deno.serve(async (req) => {
       (b.last_run_at ? new Date(b.last_run_at).getTime() : 0)
     );
   const frequencyById = new Map(
-    ordered.map((s: { id: string; crawl_frequency_minutes: number | null }) => [
-      s.id,
-      s.crawl_frequency_minutes ?? 1440,
-    ]),
+    ordered.map((s: SourceSchedule & { id: string }) => [s.id, effectiveFrequencyMinutes(s)]),
   );
   const ids = ordered.map((s: { id: string }) => s.id);
   const results: RunSummary[] = [];

@@ -51,3 +51,23 @@ Deno.test("parseScrape: venueAllowlist greift vor und nach venueNameMap, venueAf
     ["B", "Konzerthaus Berlin", "19:00"],
   ]);
 });
+
+Deno.test("parseScrape: externalIdWithDate trennt mehrere Termine unter einer URL", () => {
+  const html = `<ul>
+    <li class="ev"><p class="m0">Di., <strong>08. Dezember</strong> 2026 19:00 Uhr</p><h3><a href="/t/traviata/">La traviata</a></h3></li>
+    <li class="ev"><p class="m0">Fr., <strong>11. Dezember</strong> 2026 19:00 Uhr</p><h3><a href="/t/traviata/">La traviata</a></h3></li>
+  </ul>`;
+  const config = { itemSelector: "li.ev", titleSelector: "h3 a", urlSelector: "h3 a", dateSelector: "p.m0", baseUrl: "https://example.org" };
+  assertEquals(parseScrape(html, { ...config, externalIdWithDate: true }).events.map((e) => e.externalId), [
+    "https://example.org/t/traviata/#2026-12-08T19:00",
+    "https://example.org/t/traviata/#2026-12-11T19:00",
+  ]);
+  assertEquals(new Set(parseScrape(html, config).events.map((e) => e.externalId)).size, 1);
+});
+
+Deno.test("parseScrape: volle Stunde ohne Minuten (hfm-berlin.de „19 H“)", () => {
+  const html = `<ul><li class="ev"><span class="d">09.12.2026 <br>19 H</span><h3>Trompetenklasse</h3></li>
+    <li class="ev"><span class="d">10.12.2026 <br>19.30 H</span><h3>Gitarrenklasse</h3></li></ul>`;
+  const { events } = parseScrape(html, { itemSelector: "li.ev", titleSelector: "h3", dateSelector: ".d" });
+  assertEquals(events.map((e) => e.startDateTime), ["2026-12-09T19:00:00+01:00", "2026-12-10T19:30:00+01:00"]);
+});
