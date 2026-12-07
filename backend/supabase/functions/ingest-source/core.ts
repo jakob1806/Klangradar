@@ -326,6 +326,12 @@ export async function runIngestion(
           // Folgeseiten innerhalb dieses einen Laufs.
           const delayMs = source.config?.crawlDelayMs;
           if (typeof delayMs === "number" && delayMs > 0) {
+            // Lange Pausen (erzbistum-muenchen.de: 30 s) dürfen das Zeitlimit
+            // nicht aufbrauchen, sonst wird gar nichts geschrieben.
+            if (Date.now() + delayMs - runStartedAt > PAGINATION_BUDGET_MS) {
+              parsed.errors.push(`Diagnostic (info): Zeitbudget für Folgeseiten erreicht, ${page} Seite(n) gelesen.`);
+              break;
+            }
             await new Promise((resolve) => setTimeout(resolve, delayMs));
           }
           let nextRes: Response;
@@ -868,6 +874,8 @@ const MAX_CRAWL_FREQUENCY_MINUTES = 10080; // 7 Tage
 const CHECKPOINT_SIZE = 10;
 /** Schreibbudget je Lauf (Edge-Limit ~150 s, Puffer für Abschluss). */
 const WRITE_BUDGET_MS = 100_000;
+/** Danach keine weitere Folgeseite mehr abwarten (Rest bleibt fürs Schreiben). */
+const PAGINATION_BUDGET_MS = 75_000;
 
 /** Untergrenze des Abruftakts: Quellen mit Browserless-Rendering (renderJs)
  * höchstens einmal täglich, damit das Gratis-Kontingent reicht
