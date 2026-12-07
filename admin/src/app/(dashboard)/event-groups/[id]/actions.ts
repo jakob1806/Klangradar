@@ -21,6 +21,19 @@ import { createClient } from "@/lib/supabase/server";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 
+/** Geltungsbereich einer Programm-/Besetzungsaktion: eine Eventgruppe (ID)
+ * oder eine freie Auswahl von Terminen (Mehrfachbearbeitung, 07.12.2026). */
+export type LineupScope = string | string[];
+
+function revalidateScope(scope: LineupScope) {
+  if (typeof scope === "string") {
+    revalidatePath(`/event-groups/${scope}`);
+    return;
+  }
+  revalidatePath("/events/bulk-edit");
+  revalidatePath("/events");
+}
+
 // Dupliziert aus enrich-event-references/index.ts generateUniqueSlug —
 // persons.slug/ensembles.slug sind NOT NULL, kein gemeinsamer Modul-Raum
 // zwischen Edge Functions (Deno) und der Next.js-Admin-App.
@@ -58,8 +71,9 @@ async function resolveCanonicalEntity(supabase: Supa, entityType: "person" | "en
   return data?.[0]?.id ? String(data[0].id) : null;
 }
 
-async function memberEventIds(supabase: Supa, groupId: string): Promise<string[]> {
-  const { data } = await supabase.from("events").select("id").eq("program_id", groupId);
+async function memberEventIds(supabase: Supa, scope: LineupScope): Promise<string[]> {
+  if (Array.isArray(scope)) return [...new Set(scope)];
+  const { data } = await supabase.from("events").select("id").eq("program_id", scope);
   return (data ?? []).map((e) => e.id);
 }
 
@@ -107,32 +121,33 @@ async function addWorkToEvents(supabase: Supa, eventIds: string[], workId: strin
       .select("event_id")
       .eq("event_id", eventId)
       .eq("work_id", workId)
-      .maybeSingle();
-    if (existing) continue;
+      .limit(1);
+    if (existing?.length) continue;
 
     const position = await nextWorkPosition(supabase, eventId);
-    await supabase.from("event_works").insert({
+    const { error } = await supabase.from("event_works").insert({
       event_id: eventId,
       work_id: workId,
       position,
       after_intermission: afterIntermission,
     });
+    if (error) throw new Error(error.message);
   }
 }
 
-export async function addExistingWorkToGroup(groupId: string, formData: FormData) {
+export async function addExistingWorkToGroup(scope: LineupScope, formData: FormData) {
   const workId = String(formData.get("work_id") ?? "");
   const afterIntermission = formData.get("after_intermission") === "on";
   if (!workId) return;
 
   const supabase = await createClient();
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId));
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope));
   await addWorkToEvents(supabase, eventIds, workId, afterIntermission);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
-export async function createWorkAndAddToGroup(groupId: string, formData: FormData) {
+export async function createWorkAndAddToGroup(scope: LineupScope, formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const composerId = String(formData.get("composer_id") ?? "") || null;
   const catalogNumber = String(formData.get("catalog_number") ?? "").trim() || null;
@@ -148,24 +163,24 @@ export async function createWorkAndAddToGroup(groupId: string, formData: FormDat
     .single();
   if (error) throw new Error(error.message);
 
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId));
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope));
   await addWorkToEvents(supabase, eventIds, work.id, afterIntermission);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Entfernt das Werk aus JEDEM Mitgliedsevent, das es gerade hat — Klick auf
  * "Entfernen" in der deduplizierten Liste bezieht sich auf die ganze
  * Gruppe. Für eine Teilmenge siehe setWorkEventMembership. */
-export async function removeWorkFromGroup(groupId: string, workId: string) {
+export async function removeWorkFromGroup(scope: LineupScope, workId: string) {
   const supabase = await createClient();
-  const eventIds = await memberEventIds(supabase, groupId);
+  const eventIds = await memberEventIds(supabase, scope);
   if (eventIds.length === 0) return;
 
   const { error } = await supabase.from("event_works").delete().eq("work_id", workId).in("event_id", eventIds);
   if (error) throw new Error(error.message);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Fügt ein Bild der Bildergalerie JEDES Mitgliedsevents hinzu (Nutzeranfrage:
@@ -259,31 +274,12 @@ export async function removeGroupImage(groupId: string, sourceUrl: string) {
   revalidatePath(`/event-groups/${groupId}`);
 }
 
-/** Verschiebt ein Werk in der (deduplizierten) Gruppen-Programmliste um
- * einen Platz — wirkt auf ALLE Mitgliedsevents gleichzeitig, damit die
- * Reihenfolge über die ganze Gruppe konsistent bleibt. Die Referenz-
- * Reihenfolge kommt vom ersten Mitgliedsevent, das dieses Werk enthält
- * (die Gruppen-Broadcast-Logik hält die Reihenfolgen ohnehin synchron);
- * pro Event wird dieselbe (event_id, work_id)-Positionsvertauschung
- * angewendet wie bei einem einzelnen Event (siehe events/[id]/program/
- * actions.ts moveWork), nur für jedes Event einzeln wiederholt. */
-export async function moveWorkInGroup(groupId: string, workId: string, direction: "up" | "down") {
+/** Tauscht ein Werk mit seinem Nachbarn in der (deduplizierten) Programmliste,
+ * und zwar bei jedem Termin, der beide Werke hat. Der Nachbar kommt aus der
+ * angezeigten Liste, weil die Termine unterschiedliche Programme haben können. */
+export async function moveWorkInGroup(scope: LineupScope, workId: string, otherWorkId: string) {
   const supabase = await createClient();
-  const eventIds = await memberEventIds(supabase, groupId);
-  if (eventIds.length === 0) return;
-
-  const { data: referenceRows } = await supabase
-    .from("event_works")
-    .select("event_id, work_id, position")
-    .in("event_id", eventIds)
-    .eq("event_id", eventIds[0])
-    .order("position", { ascending: true });
-
-  const list = referenceRows ?? [];
-  const index = list.findIndex((r) => r.work_id === workId);
-  const swapIndex = direction === "up" ? index - 1 : index + 1;
-  if (index === -1 || swapIndex < 0 || swapIndex >= list.length) return;
-  const otherWorkId = list[swapIndex].work_id;
+  const eventIds = await memberEventIds(supabase, scope);
 
   for (const eventId of eventIds) {
     const { data: rows } = await supabase
@@ -300,15 +296,15 @@ export async function moveWorkInGroup(groupId: string, workId: string, direction
     await supabase.from("event_works").update({ position: b.position }).eq("event_id", eventId).eq("work_id", a.work_id).eq("position", -1);
   }
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Setzt, bei welchen Terminen ein bereits hinzugefügtes Werk dabei ist —
  * fügt fehlende hinzu, entfernt überzählige. Macht die "nur X/N Termine"-
  * Anzeige in der Gruppenübersicht tatsächlich bearbeitbar. */
-export async function setWorkEventMembership(groupId: string, workId: string, eventIds: string[]) {
+export async function setWorkEventMembership(scope: LineupScope, workId: string, eventIds: string[]) {
   const supabase = await createClient();
-  const allMemberIds = await memberEventIds(supabase, groupId);
+  const allMemberIds = await memberEventIds(supabase, scope);
   const targetIds = new Set(eventIds.filter((id) => allMemberIds.includes(id)));
 
   const { data: currentLinks } = await supabase
@@ -326,7 +322,7 @@ export async function setWorkEventMembership(groupId: string, workId: string, ev
     await supabase.from("event_works").delete().eq("work_id", workId).in("event_id", toRemove);
   }
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 async function addParticipantToEvents(
@@ -348,37 +344,38 @@ async function addParticipantToEvents(
   for (const eventId of eventIds) {
     let query = supabase.from("event_participants").select("id").eq("event_id", eventId);
     query = personId ? query.eq("person_id", personId) : query.eq("ensemble_id", ensembleId);
-    const { data: existing } = await query.maybeSingle();
-    if (existing) continue;
+    const { data: existing } = await query.limit(1);
+    if (existing?.length) continue;
 
-    await supabase.from("event_participants").insert({
+    const { error } = await supabase.from("event_participants").insert({
       event_id: eventId,
       person_id: personId,
       ensemble_id: ensembleId,
       role,
       role_label: roleLabel,
     });
+    if (error) throw new Error(error.message);
   }
 }
 
-export async function addParticipantToGroup(groupId: string, formData: FormData) {
+export async function addParticipantToGroup(scope: LineupScope, formData: FormData) {
   const personId = String(formData.get("person_id") ?? "") || null;
   const ensembleId = String(formData.get("ensemble_id") ?? "") || null;
   const roleLabel = String(formData.get("role_label") ?? "").trim().slice(0, 160) || null;
   if (!personId && !ensembleId) return;
 
   const supabase = await createClient();
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId));
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope));
   await addParticipantToEvents(supabase, eventIds, personId, ensembleId, roleLabel);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Legt eine komplett neue Person an (statt nur aus bestehenden wählen zu
  * können, siehe Datei-Kommentar) und fügt sie direkt den ausgewählten
  * Terminen hinzu — is_verified:false wie bei jeder redaktionell frisch
  * angelegten Person (siehe entity-candidates/actions.ts approveEntityCandidate). */
-export async function createPersonAndAddToGroup(groupId: string, formData: FormData) {
+export async function createPersonAndAddToGroup(scope: LineupScope, formData: FormData) {
   const fullName = String(formData.get("full_name") ?? "").trim();
   const roleLabel = String(formData.get("role_label") ?? "").trim().slice(0, 160) || null;
   if (!fullName) return;
@@ -396,25 +393,25 @@ export async function createPersonAndAddToGroup(groupId: string, formData: FormD
     personId = person.id;
   }
 
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId));
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope));
   await addParticipantToEvents(supabase, eventIds, personId, null, roleLabel);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
-export async function createEnsembleAndAddToGroup(groupId: string, formData: FormData) {
+export async function createEnsembleAndAddToGroup(scope: LineupScope, formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   const roleLabel = String(formData.get("role_label") ?? "").trim().slice(0, 160) || null;
   if (!name) return;
 
   const supabase = await createClient();
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId));
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope));
   const { data: resolution } = await supabase.rpc("resolve_ensemble_entities", { p_name: name });
   if (resolution?.some((row: { resolution: string }) => ["ignore", "ambiguous"].includes(row.resolution))) return;
   const resolvedIds = (resolution ?? []).map((row: { id: string | null }) => row.id).filter((id: string | null): id is string => id !== null);
   if (resolvedIds.length > 0) {
     for (const ensembleId of resolvedIds) await addParticipantToEvents(supabase, eventIds, null, ensembleId, roleLabel);
-    revalidatePath(`/event-groups/${groupId}`);
+    revalidateScope(scope);
     return;
   }
   let ensembleId = await resolveCanonicalEntity(supabase, "ensemble", name);
@@ -431,16 +428,16 @@ export async function createEnsembleAndAddToGroup(groupId: string, formData: For
 
   await addParticipantToEvents(supabase, eventIds, null, ensembleId, roleLabel);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 export async function removeParticipantFromGroup(
-  groupId: string,
+  scope: LineupScope,
   personId: string | null,
   ensembleId: string | null,
 ) {
   const supabase = await createClient();
-  const eventIds = await memberEventIds(supabase, groupId);
+  const eventIds = await memberEventIds(supabase, scope);
   if (eventIds.length === 0) return;
 
   let query = supabase.from("event_participants").delete().in("event_id", eventIds);
@@ -448,12 +445,12 @@ export async function removeParticipantFromGroup(
   const { error } = await query;
   if (error) throw new Error(error.message);
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Analog zu setWorkEventMembership, für Mitwirkende. */
 export async function setParticipantEventMembership(
-  groupId: string,
+  scope: LineupScope,
   personId: string | null,
   ensembleId: string | null,
   roleLabel: string | null,
@@ -461,7 +458,7 @@ export async function setParticipantEventMembership(
   eventIds: string[],
 ) {
   const supabase = await createClient();
-  const allMemberIds = await memberEventIds(supabase, groupId);
+  const allMemberIds = await memberEventIds(supabase, scope);
   const targetIds = new Set(eventIds.filter((id) => allMemberIds.includes(id)));
 
   let currentQuery = supabase.from("event_participants").select("event_id").in("event_id", allMemberIds);
@@ -479,7 +476,7 @@ export async function setParticipantEventMembership(
     await delQuery;
   }
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 // Gruppen-Pendant zum "Besetzung mit KI einlesen"-Flow bei Einzelevents
@@ -508,7 +505,7 @@ export interface GroupParticipantParseState {
 }
 
 export async function parseParticipantTextForGroup(
-  _groupId: string,
+  _scope: LineupScope,
   _previous: GroupParticipantParseState,
   formData: FormData,
 ): Promise<GroupParticipantParseState> {
@@ -577,7 +574,7 @@ export async function parseParticipantTextForGroup(
   }
 }
 
-export async function importParsedParticipantsToGroup(groupId: string, formData: FormData) {
+export async function importParsedParticipantsToGroup(scope: LineupScope, formData: FormData) {
   const count = Math.min(Number(formData.get("participant_count") ?? 0), 50);
   if (!Number.isFinite(count) || count < 1) return;
 
@@ -585,7 +582,7 @@ export async function importParsedParticipantsToGroup(groupId: string, formData:
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) throw new Error("Die Admin-Sitzung ist abgelaufen. Bitte erneut anmelden.");
 
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId));
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope));
 
   for (let index = 0; index < count; index++) {
     if (formData.get(`selected_${index}`) !== "on") continue;
@@ -622,7 +619,7 @@ export async function importParsedParticipantsToGroup(groupId: string, formData:
     );
   }
 
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 // ---------------------------------------------------------------------------
@@ -714,9 +711,9 @@ export async function addEventsToGroup(groupId: string, eventIds: string[], copy
 
 /** „Alles auf alle Termine“: jedes Werk und jede:r Mitwirkende, die bei
  * irgendeinem Termin der Gruppe stehen, kommen zu allen Terminen. */
-export async function alignGroupLineup(groupId: string) {
+export async function alignGroupLineup(scope: LineupScope) {
   const supabase = await createClient();
-  const eventIds = await memberEventIds(supabase, groupId);
+  const eventIds = await memberEventIds(supabase, scope);
   if (eventIds.length < 2) return;
 
   const [{ data: works }, { data: participants }] = await Promise.all([
@@ -736,17 +733,17 @@ export async function alignGroupLineup(groupId: string) {
     seenParticipants.add(key);
     await addParticipantToEvents(supabase, eventIds, p.person_id, p.ensemble_id, p.role_label, p.role);
   }
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Besetzung (und optional Programm) eines beliebigen Termins – auch aus einer
  * anderen Gruppe oder einem Einzelevent – auf ausgewählte Gruppentermine. */
-export async function copyLineupFromEvent(groupId: string, formData: FormData) {
+export async function copyLineupFromEvent(scope: LineupScope, formData: FormData) {
   const sourceEventId = String(formData.get("source_event_id") ?? "");
   const withWorks = formData.get("with_works") === "on";
   if (!sourceEventId) return;
   const supabase = await createClient();
-  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, groupId)).filter((id) => id !== sourceEventId);
+  const eventIds = selectedEventIds(formData, await memberEventIds(supabase, scope)).filter((id) => id !== sourceEventId);
   const { data: participants } = await supabase
     .from("event_participants")
     .select("person_id, ensemble_id, role, role_label")
@@ -762,38 +759,38 @@ export async function copyLineupFromEvent(groupId: string, formData: FormData) {
       .order("position");
     for (const w of works ?? []) await addWorkToEvents(supabase, eventIds, w.work_id, !!w.after_intermission);
   }
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Mehrere Personen/Ensembles in einem Schritt (Mehrfachauswahl). */
 export async function addParticipantsBulk(
-  groupId: string,
+  scope: LineupScope,
   entries: { personId: string | null; ensembleId: string | null; roleLabel: string | null }[],
   eventIds: string[],
 ) {
   const supabase = await createClient();
-  const members = await memberEventIds(supabase, groupId);
+  const members = await memberEventIds(supabase, scope);
   const targets = eventIds.length > 0 ? eventIds.filter((id) => members.includes(id)) : members;
   for (const e of entries) {
     if (!e.personId && !e.ensembleId) continue;
     await addParticipantToEvents(supabase, targets, e.personId, e.ensembleId, e.roleLabel?.trim().slice(0, 160) || null);
   }
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }
 
 /** Rolle einer/eines Mitwirkenden auf allen Gruppenterminen ändern. */
 export async function setParticipantRoleInGroup(
-  groupId: string,
+  scope: LineupScope,
   personId: string | null,
   ensembleId: string | null,
   formData: FormData,
 ) {
   const roleLabel = String(formData.get("role_label") ?? "").trim().slice(0, 160) || null;
   const supabase = await createClient();
-  const eventIds = await memberEventIds(supabase, groupId);
+  const eventIds = await memberEventIds(supabase, scope);
   let query = supabase.from("event_participants").update({ role_label: roleLabel }).in("event_id", eventIds);
   query = personId ? query.eq("person_id", personId) : query.eq("ensemble_id", ensembleId);
   const { error } = await query;
   if (error) throw new Error(error.message);
-  revalidatePath(`/event-groups/${groupId}`);
+  revalidateScope(scope);
 }

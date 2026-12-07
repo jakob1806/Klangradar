@@ -8,17 +8,17 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { searchEntities, type EntityHit } from "../../events/[id]/program/search-actions";
 import { EventChecklist, type ChecklistEvent } from "./event-checklist";
-import { addParticipantsBulk } from "./actions";
+import { addParticipantsBulk, type LineupScope } from "./actions";
 
 type Hit = EntityHit & { kind: "person" | "ensemble" };
 type Row = Hit & { roleLabel: string };
 
 export function ParticipantBulkAdder({
-  groupId,
+  scope,
   events,
   roleSuggestions,
 }: {
-  groupId: string;
+  scope: LineupScope;
   events: ChecklistEvent[];
   roleSuggestions: string[];
 }) {
@@ -66,7 +66,7 @@ export function ParticipantBulkAdder({
       : [];
     startTransition(async () => {
       await addParticipantsBulk(
-        groupId,
+          scope,
         rows.map((r) => ({
           personId: r.kind === "person" ? r.id : null,
           ensembleId: r.kind === "ensemble" ? r.id : null,

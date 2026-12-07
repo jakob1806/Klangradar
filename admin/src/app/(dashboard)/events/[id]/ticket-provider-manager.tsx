@@ -26,14 +26,6 @@ export interface TicketLinkRow {
  * Eventformular gepflegt und hier nur informativ mitangezeigt; zusätzliche
  * Anbieter lassen sich hier ergänzen/entfernen. */
 export function TicketProviderManager({ eventId, links }: { eventId: string; links: TicketLinkRow[] }) {
-  const [error, setError] = useState<string | null>(null);
-
-  async function action(formData: FormData) {
-    setError(null);
-    const result = await addTicketLink(eventId, formData);
-    if (result.error) setError(result.error);
-  }
-
   return (
     <div className="mt-8 max-w-xl border-t border-neutral-200 pt-6">
       <h2 className="text-sm font-semibold text-neutral-900">Ticketanbieter</h2>
@@ -98,27 +90,42 @@ export function TicketProviderManager({ eventId, links }: { eventId: string; lin
         </ul>
       )}
 
-      <form action={action} className="mt-4 flex flex-col gap-3">
-        <div className="grid grid-cols-3 gap-3">
-          <div className="col-span-3">
-            <TextInput name="url" type="url" placeholder="https://…" required className="w-full" />
-          </div>
-          <TextInput name="price_min" type="number" step="0.01" placeholder="Preis von (€)" className="w-full" />
-          <TextInput name="price_max" type="number" step="0.01" placeholder="Preis bis (€)" className="w-full" />
-          <select name="availability_status" defaultValue="unknown" className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
-            <option value="unknown">Verfügbarkeit unbekannt</option><option value="available">Verfügbar</option>
-            <option value="few_left">Wenige Tickets</option><option value="sold_out">Ausverkauft</option><option value="box_office_only">Nur Abendkasse</option>
-          </select>
-          <div className="col-span-3 flex flex-wrap gap-4 text-sm">
-            {[['u30','U30'],['student','Studierende'],['schueler','Schüler:innen']].map(([value,label]) => <label key={value} className="flex items-center gap-1"><input type="checkbox" name="discount_categories" value={value}/>{label}</label>)}
-          </div>
-          <div className="col-span-3"><TextInput name="discount_notes" placeholder="Hinweise/Nachweis für Ermäßigungen" className="w-full" /></div>
-        </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <div>
-          <SubmitButton pendingLabel="Ergänze…">Anbieter ergänzen</SubmitButton>
-        </div>
-      </form>
+      <TicketLinkForm submit={addTicketLink.bind(null, eventId)} />
     </div>
+  );
+}
+
+/** Auch von der Mehrfachbearbeitung genutzt (submit = alle Termine). */
+export function TicketLinkForm({ submit }: { submit: (formData: FormData) => Promise<{ error?: string }> }) {
+  const [error, setError] = useState<string | null>(null);
+
+  async function action(formData: FormData) {
+    setError(null);
+    const result = await submit(formData);
+    if (result.error) setError(result.error);
+  }
+
+  return (
+    <form action={action} className="mt-4 flex flex-col gap-3">
+      <div className="grid grid-cols-3 gap-3">
+        <div className="col-span-3">
+          <TextInput name="url" type="url" placeholder="https://…" required className="w-full" />
+        </div>
+        <TextInput name="price_min" type="number" step="0.01" placeholder="Preis von (€)" className="w-full" />
+        <TextInput name="price_max" type="number" step="0.01" placeholder="Preis bis (€)" className="w-full" />
+        <select name="availability_status" defaultValue="unknown" className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
+          <option value="unknown">Verfügbarkeit unbekannt</option><option value="available">Verfügbar</option>
+          <option value="few_left">Wenige Tickets</option><option value="sold_out">Ausverkauft</option><option value="box_office_only">Nur Abendkasse</option>
+        </select>
+        <div className="col-span-3 flex flex-wrap gap-4 text-sm">
+          {[['u30','U30'],['student','Studierende'],['schueler','Schüler:innen']].map(([value,label]) => <label key={value} className="flex items-center gap-1"><input type="checkbox" name="discount_categories" value={value}/>{label}</label>)}
+        </div>
+        <div className="col-span-3"><TextInput name="discount_notes" placeholder="Hinweise/Nachweis für Ermäßigungen" className="w-full" /></div>
+      </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div>
+        <SubmitButton pendingLabel="Ergänze…">Anbieter ergänzen</SubmitButton>
+      </div>
+    </form>
   );
 }
