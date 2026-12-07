@@ -25,6 +25,9 @@ struct ConcertJournalEntry: Identifiable, Sendable, Equatable {
     var participants: [JournalPick] = []
     var note = ""
     var photoPaths: [String] = []
+
+    /// Ohne eigenen Titel steht das erste Werk bzw. der Ort als Überschrift.
+    var displayTitle: String { title.isEmpty ? (program.first?.name ?? venue?.name ?? "Konzertabend") : title }
 }
 
 @MainActor
@@ -166,6 +169,24 @@ enum JournalAPI {
             URLQueryItem(name: "order", value: "starts_at.desc")
         ], accessToken: token)) ?? []
         return rows.compactMap(Self.entry)
+    }
+
+    /// Porträts der Mitwirkenden – im Eintrag selbst stehen nur Name und ID.
+    static func photoURLs(for picks: [JournalPick]) async -> [UUID: URL] {
+        guard let client else { return [:] }
+        var result: [UUID: URL] = [:]
+        for (kind, table) in [(EntityKind.person, "persons"), (.ensemble, "ensembles")] {
+            let ids = picks.filter { $0.kind == kind }.compactMap(\.entityID)
+            guard !ids.isEmpty else { continue }
+            let rows: [JSONObject] = (try? await client.get(table: table, queryItems: [
+                URLQueryItem(name: "select", value: "id,photo_url"),
+                URLQueryItem(name: "id", value: "in.(\(ids.map(\.uuidString).joined(separator: ",")))")
+            ])) ?? []
+            for row in rows {
+                if let id = row.uuid("id"), let url = row.url("photo_url") { result[id] = url }
+            }
+        }
+        return result
     }
 
     private static func entry(_ row: JSONObject) -> ConcertJournalEntry? {

@@ -260,7 +260,6 @@ struct MusicTaste: Sendable {
         let ensembleID: UUID?
         let upcoming: Int
         var imageURL: URL? = nil
-        var isMatched: Bool { personID != nil || ensembleID != nil }
     }
     struct Track: Identifiable, Sendable, Hashable {
         var id: String { title + "|" + artist }
@@ -307,7 +306,9 @@ struct MusicTaste: Sendable {
         }
         var seenNames = Set<String>()
         listened = json.objects("listened").compactMap { row in
-            guard let name = row.string("name"), seenNames.insert(name.lowercased()).inserted else { return nil }
+            // Künstler:innen ohne Eintrag in Klangradar werden nicht gezeigt.
+            guard row.uuid("person_id") != nil || row.uuid("ensemble_id") != nil,
+                  let name = row.string("name"), seenNames.insert(name.lowercased()).inserted else { return nil }
             return Listened(name: name, rank: row.integer("rank") ?? 0, personID: row.uuid("person_id"), ensembleID: row.uuid("ensemble_id"), upcoming: row.integer("upcoming") ?? 0, imageURL: row.url("photo_url"))
         }
         topTracks = json.objects("top_tracks").compactMap { row in

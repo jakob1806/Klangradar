@@ -1,26 +1,22 @@
 {
   "_hinweis": "Erstellt von Claude Code. Bei jedem Release mit Neuerungen hier pflegen und die id ändern: Die App zeigt den Inhalt einmal pro id als 'Neu in Klangradar', upload-testflight.sh übernimmt ihn als TestFlight-Testhinweis. Ton: kurz, sachlich, ganze Sätze, keine Aufzählungsflut.",
-  "id": "2026-11-02-mitteilungen-bilder",
+  "id": "2026-12-07-tagebuch-leseansicht",
   "title": "Neu in Klangradar",
-  "intro": "Weniger, aber wichtigere Mitteilungen – und du bestimmst, wie viele.",
+  "intro": "Dein Konzerttagebuch lässt sich jetzt richtig lesen.",
   "sections": [
     {
-      "title": "Mitteilungen",
-      "symbol": "bell.badge.fill",
+      "title": "Konzerttagebuch",
+      "symbol": "book.closed.fill",
       "items": [
-        "Absagen und Verschiebungen deiner Konzerte kommen sofort, an jedes Konzert wirst du genau einmal erinnert – auch an Abo-Konzerte.",
-        "Neue Konzerte von Künstler:innen, Ensembles und Orten, denen du folgst, kommen gesammelt in einer Mitteilung statt einzeln.",
-        "In den Einstellungen wählst du, wie viele Mitteilungen pro Woche höchstens kommen und welche Themen dich interessieren.",
-        "Mit der Glocke neben „Gefolgt“ folgst du jemandem, ohne über jedes neue Konzert benachrichtigt zu werden."
+        "Ein Eintrag öffnet sich als eigene Seite, aufgebaut wie eine Konzertseite: mit deinem Foto, Ort, Programm, Mitwirkenden und deinen Gedanken.",
+        "Bearbeiten kannst du ihn über das Drei-Punkte-Menü oben rechts."
       ]
     },
     {
-      "title": "Bilder",
-      "symbol": "photo.on.rectangle.angled",
+      "title": "Musikgeschmack",
+      "symbol": "headphones",
       "items": [
-        "Viel mehr Konzerte zeigen jetzt ihr eigenes Bild von der Veranstaltungsseite, sonst ein Porträt der Mitwirkenden oder der Komponistin bzw. des Komponisten statt des Saalfotos.",
-        "Zahlreiche Künstler:innen haben neue Porträts mit Fotografen-Angabe bekommen.",
-        "Zeigt ein Foto die falsche Person? Tippe auf „Falsches Bild?“ direkt am Bild und wir kümmern uns darum."
+        "„Das hörst du“ zeigt nur noch Künstler:innen, die es in Klangradar gibt."
       ]
     }
   ]

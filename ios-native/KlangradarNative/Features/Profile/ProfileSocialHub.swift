@@ -424,7 +424,6 @@ struct VisitedConcertsView: View {
     let contentRepository: any ContentRepository
     @State private var concerts: [VisitedConcert] = []
     @State private var isLoading = true
-    @State private var journalEntry: ConcertJournalEntry?
 
     var body: some View {
         Group {
@@ -437,15 +436,9 @@ struct VisitedConcertsView: View {
                     } label: { concertRow(concert) }
                 } else {
                     // 07.11.2026: Tagebuch-Einträge öffnen den Eintrag.
-                    Button { Task { await openJournal(concert.id) } } label: {
-                        HStack { concertRow(concert); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
-                    }
-                    .buttonStyle(.plain)
+                    NavigationLink { JournalEntryDetailView(entryID: concert.id) } label: { concertRow(concert) }
                 }
             } }
-        }
-        .sheet(item: $journalEntry) { entry in
-            NavigationStack { ConcertJournalEditor(existing: entry) { Task { await load() } } }
         }
         .navigationTitle("Besuchte Konzerte")
         .task { await load() }
@@ -473,10 +466,6 @@ struct VisitedConcertsView: View {
         defer { isLoading = false }
         guard let repository, let userID = auth.userID, let token = auth.accessToken else { return }
         concerts = (try? await repository.visitedConcerts(userID: userID, token: token)) ?? []
-    }
-
-    private func openJournal(_ id: UUID) async {
-        journalEntry = await JournalAPI.entries().first { $0.id == id }
     }
 }
 
