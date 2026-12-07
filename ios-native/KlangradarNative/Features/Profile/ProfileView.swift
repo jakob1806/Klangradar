@@ -1447,7 +1447,6 @@ struct ProfileContentSection: View {
     @State private var summary = ProfileSocialSummary.empty
     @State private var lists: [UserEventList] = []
     @State private var isLoading = true
-    @State private var journalEntry: ConcertJournalEntry?
     @State private var recapYear: Int?
 
     var body: some View {
@@ -1494,9 +1493,6 @@ struct ProfileContentSection: View {
             .transition(.opacity)
         }
         .task(id: auth.userID) { await load() }
-        .sheet(item: $journalEntry) { entry in
-            NavigationStack { ConcertJournalEditor(existing: entry) { Task { await load() } } }
-        }
         .fullScreenCover(item: Binding(get: { recapYear.map(RecapSelection.init) }, set: { recapYear = $0?.id })) { selection in
             YearRecapView(visits: summary.visits, year: selection.id)
         }
@@ -1555,6 +1551,20 @@ struct ProfileContentSection: View {
 
     // MARK: Erlebt
 
+    private func visitRow(_ visit: VisitedConcert) -> some View {
+        HStack(spacing: 12) {
+            VisitThumbnail(visit: visit)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(visit.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                Text([visit.attendedAt.map { KlangradarDateTime.string($0, format: "EE, d. MMM yyyy") }, visit.venue].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 8)
+        .contentShape(.rect)
+    }
+
     @ViewBuilder private var experienced: some View {
         if summary.visits.isEmpty {
             emptyState(symbol: "checkmark.seal", title: "Dein Konzerttagebuch", text: "Markiere besuchte Konzerte auf der Konzertseite. Daraus entstehen Abzeichen, dein Klanglevel und der Jahresrückblick.")
@@ -1573,21 +1583,11 @@ struct ProfileContentSection: View {
                 // 06.11.2026: neueste zuerst, mit Bild und vollem Datum.
                 let recent = Array(summary.visits.sorted { ($0.attendedAt ?? .distantPast) > ($1.attendedAt ?? .distantPast) }.prefix(5))
                 ForEach(recent) { visit in
-                    let row = HStack(spacing: 12) {
-                        VisitThumbnail(visit: visit)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(visit.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                            Text([visit.attendedAt.map { KlangradarDateTime.string($0, format: "EE, d. MMM yyyy") }, visit.venue].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 8)
                     if let event = visit.event {
-                        NavigationLink(value: event) { row }.buttonStyle(.plain)
+                        NavigationLink(value: event) { visitRow(visit) }.buttonStyle(.plain)
                     } else {
                         // 08.11.2026: Tagebuch-Einträge öffnen den Eintrag.
-                        Button { Task { journalEntry = await JournalAPI.entries().first { $0.id == visit.id } } } label: { row }
+                        NavigationLink { JournalEntryDetailView(entryID: visit.id) } label: { visitRow(visit) }
                             .buttonStyle(.plain)
                     }
                     if visit.id != recent.last?.id { Divider() }

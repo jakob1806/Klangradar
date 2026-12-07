@@ -1293,7 +1293,7 @@ extension View {
     }
 }
 
-private struct SwipeBackEnabler: UIViewControllerRepresentable {
+struct SwipeBackEnabler: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ uiViewController: Controller, context: Context) {
         uiViewController.enableGesture()
@@ -1312,7 +1312,7 @@ private struct SwipeBackEnabler: UIViewControllerRepresentable {
     }
 }
 
-private struct EventHeroArtwork: View {
+struct EventHeroArtwork: View {
     let event: ConcertEvent
 
     var body: some View {

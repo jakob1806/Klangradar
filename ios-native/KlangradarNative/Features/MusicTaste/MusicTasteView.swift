@@ -404,7 +404,7 @@ struct MusicTasteView: View {
         if !taste.listened.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 sectionTitle("Das hörst du")
-                Text("Deine meistgehörten Künstler:innen – und ob sie bei uns spielen.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Deine meistgehörten Künstler:innen in Klangradar.").font(.subheadline).foregroundStyle(.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 18) {
                         ForEach(Array(taste.listened.prefix(30))) { entry in
@@ -440,16 +440,15 @@ struct MusicTasteView: View {
         let tile = VStack(spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
                 SocialAvatar(name: entry.name, url: entry.imageURL, size: 112)
-                    .opacity(entry.isMatched ? 1 : 0.45)
                 Text("\(entry.rank)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
                     .frame(minWidth: 28, minHeight: 28)
-                    .background(entry.isMatched ? KlangradarTheme.accent : Color.gray, in: .circle)
+                    .background(KlangradarTheme.accent, in: .circle)
                     .overlay { Circle().stroke(Color(uiColor: .systemGroupedBackground), lineWidth: 3) }
             }
-            Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(entry.isMatched ? .primary : .secondary)
+            Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                 .lineLimit(2).multilineTextAlignment(.center)
-            Text(entry.isMatched ? (entry.upcoming > 0 ? (entry.upcoming == 1 ? "1 Konzert" : "\(entry.upcoming) Konzerte") : "In Klangradar") : "Nicht in Klangradar")
-                .font(.caption).foregroundStyle(entry.isMatched && entry.upcoming > 0 ? KlangradarTheme.accent : .secondary)
+            Text(entry.upcoming > 0 ? (entry.upcoming == 1 ? "1 Konzert" : "\(entry.upcoming) Konzerte") : "Keine Termine")
+                .font(.caption).foregroundStyle(entry.upcoming > 0 ? KlangradarTheme.accent : .secondary)
         }
         .frame(width: 120)
         if let id = entry.personID ?? entry.ensembleID {
@@ -457,47 +456,6 @@ struct MusicTasteView: View {
                 EntityDetailView(route: EntityRoute(kind: entry.personID != nil ? .person : .ensemble, identifier: id.uuidString.lowercased()), repository: contentRepository)
             } label: { tile }
             .buttonStyle(.plain)
-        } else {
-            tile
-        }
-    }
-
-    @ViewBuilder
-    private func listenedRow(_ entry: MusicTaste.Listened) -> some View {
-        let label = HStack(spacing: 12) {
-            ZStack(alignment: .bottomTrailing) {
-                SocialAvatar(name: entry.name, url: entry.imageURL, size: 54)
-                    .opacity(entry.isMatched ? 1 : 0.5)
-                Text("\(entry.rank)").font(.caption2.weight(.bold)).monospacedDigit()
-                    .foregroundStyle(.white)
-                    .frame(minWidth: 20, minHeight: 20)
-                    .background(entry.isMatched ? KlangradarTheme.accent : Color.gray, in: .circle)
-                    .overlay { Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2) }
-                    .offset(x: 3, y: 3)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name).font(.headline).foregroundStyle(entry.isMatched ? .primary : .secondary).lineLimit(1)
-                if entry.isMatched {
-                    let city = cityName.map { " in \($0)" } ?? ""
-                    Text(entry.upcoming > 0 ? "In Klangradar · \(entry.upcoming) \(entry.upcoming == 1 ? "Konzert" : "Konzerte")\(city)" : "In Klangradar · gerade keine Konzerte\(city)")
-                        .font(.caption).foregroundStyle(entry.upcoming > 0 ? KlangradarTheme.accent : .secondary)
-                } else {
-                    Text("Nicht in Klangradar").font(.caption).foregroundStyle(.tertiary)
-                }
-            }
-            Spacer(minLength: 0)
-            if entry.isMatched { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .contentShape(Rectangle())
-
-        if let id = entry.personID ?? entry.ensembleID {
-            NavigationLink {
-                EntityDetailView(route: EntityRoute(kind: entry.personID != nil ? .person : .ensemble, identifier: id.uuidString.lowercased()), repository: contentRepository)
-            } label: { label }
-            .buttonStyle(.plain)
-        } else {
-            label
         }
     }
 

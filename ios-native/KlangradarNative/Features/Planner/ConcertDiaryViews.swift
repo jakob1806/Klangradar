@@ -15,7 +15,7 @@ struct DiaryEntryCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if hasStarted && SocialStore.shared.isSignedIn {
-                Button { showsEditor = true } label: {
+                opener {
                     HStack(spacing: 12) {
                         Image(systemName: "book.closed.fill").font(.title3).foregroundStyle(KlangradarTheme.accent)
                             .frame(width: 44, height: 44)
@@ -25,7 +25,7 @@ struct DiaryEntryCard: View {
                             Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: entry?.isEmpty == false ? "pencil" : "plus").font(.subheadline.weight(.semibold)).foregroundStyle(KlangradarTheme.accent)
+                        Image(systemName: entry?.isEmpty == false ? "chevron.right" : "plus").font(.subheadline.weight(.semibold)).foregroundStyle(KlangradarTheme.accent)
                     }
                     .padding(14)
                     .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 18, style: .continuous))
@@ -37,6 +37,15 @@ struct DiaryEntryCard: View {
             }
         }
         .task(id: event.id) { if hasStarted { entry = await PlannerAPI.diaryEntry(eventID: event.id) } }
+    }
+
+    /// Vorhandener Eintrag: erst lesen; sonst direkt schreiben.
+    @ViewBuilder private func opener<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        if let entry, !entry.isEmpty {
+            NavigationLink { EventDiaryDetailView(event: event, entry: entry, showsEventLink: false) { self.entry = $0 } } label: { label() }
+        } else {
+            Button { showsEditor = true } label: { label() }
+        }
     }
 
     private var summary: String {
@@ -183,11 +192,10 @@ struct DiaryEditorView: View {
 struct ConcertDiaryListView: View {
     @State private var items: [(event: ConcertEvent, entry: DiaryEntry)] = []
     @State private var isLoading = true
-    @State private var editing: ConcertEvent?
     @State private var covers: [UUID: URL] = [:]
+    @State private var signedCovers: [String: URL] = [:]
     @State private var journal: [ConcertJournalEntry] = []
     @State private var journalCovers: [UUID: URL] = [:]
-    @State private var editingJournal: ConcertJournalEntry?
     @State private var showsNewJournal = false
 
     var body: some View {
@@ -216,10 +224,10 @@ struct ConcertDiaryListView: View {
                                            description: Text("Nach einem Konzert kannst du auf der Konzertseite Notizen, Fotos und den Abend festhalten – oder oben ein eigenes Konzert eintragen."))
                 }
                 ForEach(journal) { entry in
-                    Button { editingJournal = entry } label: { journalCard(entry) }.buttonStyle(.plain)
+                    NavigationLink { JournalEntryDetailView(entryID: entry.id, initial: entry) } label: { journalCard(entry) }.buttonStyle(.plain)
                 }
                 ForEach(items, id: \.event.id) { item in
-                    Button { editing = item.event } label: { card(item.event, item.entry) }.buttonStyle(.plain)
+                    NavigationLink { EventDiaryDetailView(event: item.event, entry: item.entry) } label: { card(item.event, item.entry) }.buttonStyle(.plain)
                 }
             }
             .padding(KlangradarTheme.pagePadding)
@@ -227,12 +235,6 @@ struct ConcertDiaryListView: View {
         .background { KlangradarBackground().ignoresSafeArea() }
         .navigationTitle("Konzerttagebuch")
         .task { await load() }
-        .sheet(item: $editing, onDismiss: { Task { await load() } }) { event in
-            NavigationStack { DiaryEditorView(event: event) }
-        }
-        .sheet(item: $editingJournal) { entry in
-            NavigationStack { ConcertJournalEditor(existing: entry) { Task { await load() } } }
-        }
         .sheet(isPresented: $showsNewJournal) {
             NavigationStack { ConcertJournalEditor { Task { await load() } } }
         }
@@ -275,7 +277,7 @@ struct ConcertDiaryListView: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.startsAt.formatted(.dateTime.locale(.klangradarGerman).day().month(.wide).year())).font(.caption.weight(.semibold)).foregroundStyle(KlangradarTheme.accent)
-                Text(entry.title.isEmpty ? (entry.program.first?.name ?? entry.venue?.name ?? "Konzertabend") : entry.title)
+                Text(entry.displayTitle)
                     .font(.system(.title3, design: .serif).weight(.semibold)).lineLimit(2)
             }
             let facts = [entry.venue.map { ("building.columns", $0.name) },
@@ -294,14 +296,24 @@ struct ConcertDiaryListView: View {
     private func load() async {
         defer { isLoading = false }
         journal = await JournalAPI.entries()
-        for entry in journal where journalCovers[entry.id] == nil {
-            if let first = entry.photoPaths.first { journalCovers[entry.id] = await PlannerAPI.signedPhotoURL(first) }
+        for entry in journal {
+            journalCovers[entry.id] = await cover(entry.photoPaths.first)
         }
         let entries = await PlannerAPI.diaryEntries()
         let events = Dictionary(await PlannerAPI.events(ids: entries.map(\.eventID)).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         items = entries.compactMap { pair in events[pair.eventID].map { ($0, pair.entry) } }
-        for item in items where covers[item.event.id] == nil {
-            if let first = item.entry.photoPaths.first { covers[item.event.id] = await PlannerAPI.signedPhotoURL(first) }
+        for item in items {
+            covers[item.event.id] = await cover(item.entry.photoPaths.first)
         }
+    }
+
+    /// Signierte URL je Foto nur einmal holen, auch wenn die Liste nach dem
+    /// Bearbeiten neu lädt.
+    private func cover(_ path: String?) async -> URL? {
+        guard let path else { return nil }
+        if let known = signedCovers[path] { return known }
+        let url = await PlannerAPI.signedPhotoURL(path)
+        signedCovers[path] = url
+        return url
     }
 }

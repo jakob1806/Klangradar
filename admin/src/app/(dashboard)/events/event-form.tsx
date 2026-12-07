@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Field, Select, TextArea, TextInput } from "@/components/form-fields";
 import { SubmitButton } from "@/components/submit-button";
 import { toMunichDatetimeLocal } from "@/lib/munich-time";
+import { STATUS_OPTIONS, TICKET_STATUS_OPTIONS } from "./event-options";
 import { GenrePicker } from "./genre-picker";
 
 function slugify(value: string) {
@@ -16,24 +17,6 @@ function slugify(value: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 }
-
-const STATUS_OPTIONS = [
-  { value: "scheduled", label: "Geplant" },
-  { value: "sold_out", label: "Ausverkauft" },
-  { value: "cancelled", label: "Abgesagt" },
-  { value: "postponed", label: "Verschoben" },
-  { value: "draft", label: "Entwurf (nicht öffentlich)" },
-];
-
-// Muss zum Check-Constraint events_remaining_tickets_status_check passen
-// (20260904000001_event_ticket_details.sql).
-const TICKET_STATUS_OPTIONS = [
-  { value: "", label: "— (unbekannt)" },
-  { value: "available", label: "Verfügbar" },
-  { value: "few_left", label: "Nur noch wenige" },
-  { value: "sold_out", label: "Ausverkauft" },
-  { value: "box_office_only", label: "Nur Abendkasse" },
-];
 
 export interface EventFormValues {
   slug: string;

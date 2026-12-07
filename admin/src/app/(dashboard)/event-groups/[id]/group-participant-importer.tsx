@@ -8,21 +8,22 @@ import {
   importParsedParticipantsToGroup,
   parseParticipantTextForGroup,
   type GroupParticipantParseState,
+  type LineupScope,
 } from "./actions";
 
 const initialParseState: GroupParticipantParseState = { status: "idle", participants: [] };
 
 export function GroupParticipantImporter({
-  groupId,
+  scope,
   events,
   checkedIds,
 }: {
-  groupId: string;
+  scope: LineupScope;
   events: ChecklistEvent[];
   checkedIds: Set<string>;
 }) {
   const [state, parseAction] = useActionState(
-    parseParticipantTextForGroup.bind(null, groupId),
+    parseParticipantTextForGroup.bind(null, scope),
     initialParseState,
   );
 
@@ -32,7 +33,7 @@ export function GroupParticipantImporter({
         <p className="text-sm font-semibold text-neutral-900">Besetzung mit KI einlesen</p>
         <p className="mt-1 text-xs leading-5 text-neutral-600">
           Fließtext oder Stichpunkte einfügen. Namen, Entitätstyp und konkrete Rollen werden erkannt;
-          vor dem Import bleibt alles prüfbar. Gilt für die unten ausgewählten Termine der Gruppe.
+          vor dem Import bleibt alles prüfbar. Gilt für die unten ausgewählten Termine.
         </p>
       </div>
 
@@ -53,7 +54,7 @@ export function GroupParticipantImporter({
       )}
 
       {state.status === "success" && (
-        <form action={importParsedParticipantsToGroup.bind(null, groupId)} className="mt-5">
+        <form action={importParsedParticipantsToGroup.bind(null, scope)} className="mt-5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">
               {state.participants.length} erkannt

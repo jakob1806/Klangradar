@@ -10,6 +10,7 @@
 		015B6F215DA9F66DF6F657AB /* SharedConcerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3703DF0AB3A0B411E3848909 /* SharedConcerts.swift */; };
 		021423025A54E86AA3FFB9F1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C84C289666835FC084347F32 /* Assets.xcassets */; };
 		02EFD96B237D68FD98C0DD34 /* SpeechSearchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD536E7912450C63CC573B0F /* SpeechSearchController.swift */; };
+		06B5457A263BFD506872DAEA /* MusicTasteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23A1573159AD892D950BA2A /* MusicTasteTests.swift */; };
 		07C6BA9E4A48D464D8F7FA90 /* ConcertDayCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980F1E6625E2329E30D3720C /* ConcertDayCoordinator.swift */; };
 		0848E8D8D7FAE6C5AAA03266 /* SignUpStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 267FB10690AB0875A74506D7 /* SignUpStepView.swift */; };
 		0A7B59D9815DDAC18737F1D7 /* NotificationsStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4121F9FB8B2D82F51B8B79F /* NotificationsStepView.swift */; };
@@ -164,6 +165,7 @@
 		C02E13AF8B1E3F52146F1D55 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5D32C55CDC9198307DB7EE0B /* Foundation.framework */; };
 		C0E27F168B3F8AC7CD3E3988 /* LocationRequester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E73049488FA6A8FE7F6E18F /* LocationRequester.swift */; };
 		C13782028B7730A5C5C5101D /* GenreFilterRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51384E7684F5C7B94D0EDD3F /* GenreFilterRouter.swift */; };
+		C60144DEF8CB1D551F9B61A2 /* DiaryEntryDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5AEFF3F351F9C3B9E25C0A7 /* DiaryEntryDetailView.swift */; };
 		C7899A3F66D480422CD37A80 /* ForgotPasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1274755844FA922C590AE0B2 /* ForgotPasswordView.swift */; };
 		C7D35CA3549CBFB99A89C67C /* ContentNavigationDestinations.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCCE4960D645AF209A14FA12 /* ContentNavigationDestinations.swift */; };
 		C848B2BF90675B0283BA2C3B /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7903A69F1F31AEB34082465D /* JSONValue.swift */; };
@@ -417,6 +419,7 @@
 		BDB06B4AC3C9053BC70B68A1 /* EditorialEntityEditorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EditorialEntityEditorView.swift; path = KlangradarNative/Features/Editorial/EntityEditor/EditorialEntityEditorView.swift; sourceTree = "<group>"; };
 		BDC407F32F6A55BD5FDCE544 /* SeatParser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SeatParser.swift; path = KlangradarNative/Core/ConcertDay/SeatParser.swift; sourceTree = "<group>"; };
 		BEDFF5344ECDD40D09B7E232 /* ConcertFilterView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ConcertFilterView.swift; path = KlangradarNative/Features/Search/ConcertFilterView.swift; sourceTree = "<group>"; };
+		C23A1573159AD892D950BA2A /* MusicTasteTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicTasteTests.swift; path = KlangradarNativeTests/MusicTasteTests.swift; sourceTree = "<group>"; };
 		C35D091650E010160CB740F0 /* TasteRepository.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TasteRepository.swift; path = KlangradarNative/Core/Repositories/TasteRepository.swift; sourceTree = "<group>"; };
 		C36F381993CB8454568C6AB2 /* CityStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CityStore.swift; path = KlangradarNative/Core/Regions/CityStore.swift; sourceTree = "<group>"; };
 		C5720DEE6D497CBB3D3807D0 /* ImageCache.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ImageCache.swift; path = KlangradarNative/Core/Networking/ImageCache.swift; sourceTree = "<group>"; };
@@ -443,6 +446,7 @@
 		E323290F0E0B8716FD0A237F /* MusicTasteHomeModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MusicTasteHomeModule.swift; path = KlangradarNative/Features/MusicTaste/MusicTasteHomeModule.swift; sourceTree = "<group>"; };
 		E4A8B4544F45B2C7AAF94674 /* CachedAsyncImage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CachedAsyncImage.swift; path = KlangradarNative/DesignSystem/Components/CachedAsyncImage.swift; sourceTree = "<group>"; };
 		E51D6B12D66C990E0A54E893 /* ConcertEvent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ConcertEvent.swift; path = KlangradarNative/Domain/Models/ConcertEvent.swift; sourceTree = "<group>"; };
+		E5AEFF3F351F9C3B9E25C0A7 /* DiaryEntryDetailView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DiaryEntryDetailView.swift; path = KlangradarNative/Features/Planner/DiaryEntryDetailView.swift; sourceTree = "<group>"; };
 		E605A7010C0D6A014F143EB1 /* EditorialCropMathTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EditorialCropMathTests.swift; path = KlangradarNativeTests/EditorialCropMathTests.swift; sourceTree = "<group>"; };
 		E65540B3A6571259CB5F104C /* AuthSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AuthSession.swift; path = KlangradarNative/Core/Authentication/AuthSession.swift; sourceTree = "<group>"; };
 		E69C30E10148DA33D20667B6 /* KlangradarTips.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = KlangradarTips.swift; path = KlangradarNative/DesignSystem/KlangradarTips.swift; sourceTree = "<group>"; };
@@ -1136,6 +1140,7 @@
 				8088D849A142C0E1BD836049 /* SeasonPlannerView.swift */,
 				370B1810E0A532C0A72EEA3F /* SubscriptionReminders.swift */,
 				2B0CC7A5580FF6F74C81BD16 /* SubscriptionViews.swift */,
+				E5AEFF3F351F9C3B9E25C0A7 /* DiaryEntryDetailView.swift */,
 			);
 			name = Planner;
 			sourceTree = "<group>";
@@ -1158,6 +1163,7 @@
 				159B90FC281FA0B06EB03173 /* SocialTests.swift */,
 				414D830BFC8134781AF83BDB /* VenueLocationTests.swift */,
 				B2C23ABD614F7E65068CE590 /* YearRecapTests.swift */,
+				C23A1573159AD892D950BA2A /* MusicTasteTests.swift */,
 			);
 			name = KlangradarNativeTests;
 			sourceTree = "<group>";
@@ -1663,6 +1669,7 @@
 				59198391C816AFD9B55248E5 /* TasteProfileView.swift in Sources */,
 				7E9261E7F6413A80B11DB239 /* WhatsNewView.swift in Sources */,
 				015B6F215DA9F66DF6F657AB /* SharedConcerts.swift in Sources */,
+				C60144DEF8CB1D551F9B61A2 /* DiaryEntryDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1694,6 +1701,7 @@
 				1141382ABD788B54E1218A1A /* SocialTests.swift in Sources */,
 				97D1B588D8D006E0A3EC45EE /* VenueLocationTests.swift in Sources */,
 				FABF099884FC55BD3DE3B100 /* YearRecapTests.swift in Sources */,
+				06B5457A263BFD506872DAEA /* MusicTasteTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

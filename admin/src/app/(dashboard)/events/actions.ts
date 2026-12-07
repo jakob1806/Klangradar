@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { munichLocalToISOString } from "@/lib/munich-time";
 import { cleanupEventGroupIfEmpty } from "@/lib/event-group-cleanup";
+import { readBulkChanges } from "@/lib/bulk-event-changes";
+import { addTicketLink } from "./[id]/ticket-link-actions";
 
 function readEventFields(formData: FormData) {
   // datetime-local enthält absichtlich keine Zone. Server Actions laufen auf
@@ -202,11 +204,11 @@ export async function publishEvent(eventId: string): Promise<{ error?: string }>
   return {};
 }
 
-/** Wendet nur die Felder an, die im Formular explizit über eine "Übernehmen"-
- * Checkbox markiert wurden (siehe bulk-edit-form.tsx) — ein leeres Feld ist
- * sonst nicht eindeutig "nicht ändern" vs. "auf leer setzen". Genres werden
- * nur ersetzt, wenn die Genre-Übernehmen-Checkbox gesetzt ist (leere Auswahl
- * dabei ist gültig: "alle Genres entfernen"). */
+/** Mehrfachbearbeitung: schreibt nur Felder, die im Formular geändert wurden
+ * (apply_<feld>, siehe bulk-edit-form.tsx). Ein geändertes, leeres Feld leert
+ * den Wert bei allen Terminen. Genres werden einzeln ergänzt/entfernt, die
+ * übrigen Genres der Termine bleiben. Beginn und Slug sind je Termin
+ * (start_<id>, slug_<id>), weil sie nie für alle gleich sind. */
 export async function bulkUpdateEvents(
   eventIds: string[],
   formData: FormData,
@@ -214,59 +216,78 @@ export async function bulkUpdateEvents(
   if (eventIds.length === 0) return { updated: 0 };
   const supabase = await createClient();
 
-  const patch: Record<string, unknown> = {};
-  const applyText = (field: string) => {
-    if (formData.get(`apply_${field}`) !== "on") return;
-    const value = String(formData.get(field) ?? "").trim();
-    patch[field] = value || null;
-  };
-  const applyNumber = (field: string) => {
-    if (formData.get(`apply_${field}`) !== "on") return;
-    const raw = String(formData.get(field) ?? "").trim();
-    patch[field] = raw ? Number(raw) : null;
-  };
-
-  if (formData.get("apply_venue_id") === "on") patch.venue_id = String(formData.get("venue_id") ?? "");
-  if (formData.get("apply_organizer_id") === "on") {
-    patch.organizer_id = String(formData.get("organizer_id") ?? "") || null;
+  let changes: ReturnType<typeof readBulkChanges>;
+  try {
+    changes = readBulkChanges(eventIds, formData);
+  } catch (err) {
+    return { updated: 0, error: err instanceof Error ? err.message : String(err) };
   }
-  if (formData.get("apply_status") === "on") patch.status = String(formData.get("status") ?? "scheduled");
-  if (formData.get("apply_is_free") === "on") patch.is_free = formData.get("is_free") === "on";
-  applyNumber("price_min");
-  applyNumber("price_max");
-  applyText("ticket_url");
-  applyText("doors_info");
-  applyText("age_restriction");
-  applyText("discount_info");
-  applyText("presale_fee_info");
-  if (formData.get("apply_remaining_tickets_status") === "on") {
-    patch.remaining_tickets_status = String(formData.get("remaining_tickets_status") ?? "") || null;
+  const { patch, perEvent, addGenreIds, removeGenreIds, newGenres } = changes;
+  const genresChanged = addGenreIds.length + removeGenreIds.length + newGenres.length > 0;
+  if (Object.keys(patch).length === 0 && perEvent.size === 0 && !genresChanged) {
+    return { updated: 0, error: "Keine Änderungen." };
   }
 
-  const applyGenres = formData.get("apply_genre_ids") === "on";
-  const genreIds = formData.getAll("genre_ids").map(String);
+  const touched = new Set<string>();
+  const updated_at = new Date().toISOString();
 
-  if (Object.keys(patch).length === 0 && !applyGenres) {
-    return { updated: 0, error: "Keine Felder zum Übernehmen ausgewählt." };
+  // Zuerst die je Termin verschiedenen Werte: ein doppelter Slug fällt so auf,
+  // bevor die gemeinsamen Felder geschrieben sind.
+  for (const [eventId, values] of perEvent) {
+    const { data, error } = await supabase.from("events").update({ ...values, updated_at }).eq("id", eventId).select("id");
+    if (error) {
+      revalidatePath("/events");
+      return {
+        updated: touched.size,
+        error: error.code === "23505" ? `Der Slug „${values.slug}“ ist bereits vergeben.` : error.message,
+      };
+    }
+    for (const row of data ?? []) touched.add(row.id);
   }
 
   if (Object.keys(patch).length > 0) {
-    patch.updated_at = new Date().toISOString();
-    const { error } = await supabase.from("events").update(patch).in("id", eventIds);
-    if (error) return { updated: 0, error: error.message };
+    const { data, error } = await supabase.from("events").update({ ...patch, updated_at }).in("id", eventIds).select("id");
+    if (error) return { updated: touched.size, error: error.message };
+    for (const row of data ?? []) touched.add(row.id);
   }
 
-  if (applyGenres) {
-    await supabase.from("event_genres").delete().in("event_id", eventIds);
-    if (genreIds.length > 0) {
-      const rows = eventIds.flatMap((event_id) => genreIds.map((genre_id) => ({ event_id, genre_id })));
-      const { error } = await supabase.from("event_genres").insert(rows);
-      if (error) return { updated: 0, error: error.message };
+  if (genresChanged) {
+    try {
+      const addIds = [...new Set([...addGenreIds, ...(await ensureNewGenres(supabase, newGenres))])];
+      if (removeGenreIds.length > 0) {
+        const { error } = await supabase.from("event_genres").delete().in("event_id", eventIds).in("genre_id", removeGenreIds);
+        if (error) throw new Error(error.message);
+      }
+      if (addIds.length > 0) {
+        const { error } = await supabase.from("event_genres").upsert(
+          eventIds.flatMap((event_id) => addIds.map((genre_id) => ({ event_id, genre_id }))),
+          { onConflict: "event_id,genre_id", ignoreDuplicates: true },
+        );
+        if (error) throw new Error(error.message);
+      }
+    } catch (err) {
+      return { updated: touched.size, error: err instanceof Error ? err.message : String(err) };
     }
+    for (const id of eventIds) touched.add(id);
   }
 
   revalidatePath("/events");
-  return { updated: eventIds.length };
+  revalidatePath("/events/bulk-edit");
+  return { updated: touched.size };
+}
+
+/** Ergänzt einen weiteren Ticketanbieter bei allen ausgewählten Terminen. */
+export async function bulkAddTicketLink(
+  eventIds: string[],
+  formData: FormData,
+): Promise<{ updated: number; error?: string }> {
+  let updated = 0;
+  for (const eventId of eventIds) {
+    const result = await addTicketLink(eventId, formData);
+    if (result.error) return { updated, error: result.error };
+    updated++;
+  }
+  return { updated };
 }
 
 export async function deleteEvent(eventId: string) {
