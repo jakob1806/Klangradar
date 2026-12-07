@@ -469,7 +469,9 @@ async function applyUpdate(
         // beim nächsten Import wieder auf (Nutzermeldung 24.10.2026).
         : mode === "full" && existing.status === "draft" && existing.source_id === source.id && existing.review_status !== "rejected"
           ? { status: "scheduled" } : {}),
-      content_hash: contentHash,
+      // Nebenquellen dürfen den Hash der führenden Quelle nicht überschreiben,
+      // sonst gilt der Termin bei beiden Quellen in jedem Lauf als geändert.
+      ...(mode === "full" ? { content_hash: contentHash } : {}),
       last_verified_at: nowIso,
       last_seen_at: nowIso,
     })
@@ -566,7 +568,9 @@ async function attachCoverImage(
   // trieb Läufe über das Zeitlimit), sondern später im Job
   // enrich-entity-images, der Event-Cover über die Konzertseite ergänzt.
   // Das Ersatzbild (Ensemble/Künstler/Ort) wird weiterhin sofort gesetzt.
-  const deferImages = source.config?.deferImageEnrichment === true;
+  // Seit 07.12.2026 Standard für alle Quellen (nur explizit false schaltet es
+  // ab): Ein einziges dekodiertes Foto sprengt das CPU-Limit der Edge Function.
+  const deferImages = source.config?.deferImageEnrichment !== false;
   try {
     // Das von der Quelle gelieferte Bild für den späteren Job merken
     // (01.11.2026: ging bisher beim Aufschieben verloren).
@@ -761,12 +765,21 @@ async function ensureEntityCoverImage(
   const table = originType === "ensemble" ? "ensembles" : originType === "person" ? "persons" : "venues";
   const { data: entity } = await supabase.from(table).select("photo_url").eq("id", originId).maybeSingle();
   if (!entity?.photo_url) return null;
-  return await ensureCoverImage(supabase, {
-    sourceUrl: entity.photo_url,
-    originType,
-    originId,
-    credits: null,
-  });
+  // 07.12.2026: hier NUR bereits gespeicherte Bilder wiederverwenden. Vorher
+  // lief ensureCoverImage(), d.h. Download + ImageMagick-Dekodierung des
+  // Saalfotos (3840 px: >2 s CPU, ~300 MB). Das überschritt das Limit der Edge
+  // Function (546 WORKER_RESOURCE_LIMIT), der Lauf starb, das Bild wurde nie
+  // gespeichert — und der nächste Lauf scheiterte am selben Foto.
+  const { data: stored } = await supabase
+    .from("images")
+    .select("id")
+    .eq("origin_type", originType)
+    .eq("origin_id", originId)
+    .eq("source_url", entity.photo_url)
+    .not("storage_path", "is", null)
+    .neq("review_status", "rejected")
+    .limit(1);
+  return stored?.[0]?.id ?? null;
 }
 
 /** Legt eine images-Zeile an (Architektur-Dokument Abschnitt 2.2/6:

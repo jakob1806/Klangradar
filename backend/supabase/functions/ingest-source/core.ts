@@ -167,8 +167,11 @@ export async function runIngestion(
     lastModified?: string;
     lastBodyHash?: string;
   };
-  if (httpCache.etag) headers["If-None-Match"] = httpCache.etag;
-  if (httpCache.lastModified) headers["If-Modified-Since"] = httpCache.lastModified;
+  // Nicht bei angefangenen Listen (writeOffset > 0): ein 304 würde den Rest
+  // sonst nie mehr einlesen.
+  const resuming = typeof config.writeOffset === "number" && config.writeOffset > 0;
+  if (httpCache.etag && !resuming) headers["If-None-Match"] = httpCache.etag;
+  if (httpCache.lastModified && !resuming) headers["If-Modified-Since"] = httpCache.lastModified;
 
   let responseBody: string;
   let responseEtag: string | null = null;
@@ -489,25 +492,37 @@ export async function runIngestion(
   // nicht in ein Race geraten). Bis zu 20 Lanes halten den Edge-Lauf
   // deutlich unter dem Zeitlimit, ohne die Datenbank mit hunderten
   // Einzel-Promises gleichzeitig zu fluten.
-  const groups = new Map<string, typeof parsed.events>();
-  for (const raw of parsed.events) {
-    const key = raw.title.toLocaleLowerCase("de").replace(/\s+/g, " ").trim();
-    groups.set(key, [...(groups.get(key) ?? []), raw]);
-  }
-  const lanes = Array.from(groups.values());
-  let nextLane = 0;
+  //
+  // Seit 07.12.2026 in Etappen mit Zwischenstand: Wird die Function hart
+  // beendet (CPU-/Speicherlimit), setzt der nächste Lauf nach der letzten
+  // Etappe fort, statt immer wieder dieselben ersten Termine zu schreiben.
   const processed = new Set<ParseResult["events"][number]>();
   const deadline = runStartedAt + WRITE_BUDGET_MS;
-  const worker = async () => {
-    while (nextLane < lanes.length && Date.now() < deadline) {
-      const lane = lanes[nextLane++];
-      for (const raw of lane) {
-        await writeOne(raw);
-        processed.add(raw);
-      }
+  for (let start = 0; start < parsed.events.length && Date.now() < deadline; start += CHECKPOINT_SIZE) {
+    const groups = new Map<string, typeof parsed.events>();
+    for (const raw of parsed.events.slice(start, start + CHECKPOINT_SIZE)) {
+      const key = raw.title.toLocaleLowerCase("de").replace(/\s+/g, " ").trim();
+      groups.set(key, [...(groups.get(key) ?? []), raw]);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(20, lanes.length) }, worker));
+    const lanes = Array.from(groups.values());
+    let nextLane = 0;
+    const worker = async () => {
+      while (nextLane < lanes.length && Date.now() < deadline) {
+        const lane = lanes[nextLane++];
+        for (const raw of lane) {
+          await writeOne(raw);
+          processed.add(raw);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: lanes.length }, worker));
+    const done = start + CHECKPOINT_SIZE;
+    if (writeBatchSize && done < parsed.events.length && processed.size === done) {
+      await supabase.from("sources").update({
+        config: { ...config, writeBatchSize, writeOffset: writeOffset + done },
+      }).eq("id", source.id);
+    }
+  }
   // Bis zum ersten nicht geschriebenen Termin weiterzählen; der Rest (und
   // ggf. schon Geschriebenes dahinter, idempotent) folgt im nächsten Lauf.
   const firstUnprocessed = parsed.events.findIndex((raw) => !processed.has(raw));
@@ -849,6 +864,8 @@ async function touchSource(supabase: any, sourceId: string, succeeded: boolean) 
 // 1440 (Default) für jede Quelle neu zu starten.
 const MIN_CRAWL_FREQUENCY_MINUTES = 60; // 1 Stunde
 const MAX_CRAWL_FREQUENCY_MINUTES = 10080; // 7 Tage
+/** Termine je Etappe; danach wird der Zwischenstand gespeichert. */
+const CHECKPOINT_SIZE = 10;
 /** Schreibbudget je Lauf (Edge-Limit ~150 s, Puffer für Abschluss). */
 const WRITE_BUDGET_MS = 100_000;
 
