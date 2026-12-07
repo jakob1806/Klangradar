@@ -22,6 +22,11 @@ export interface ScrapeConfig {
    * Aufführungstermine bündelt. Ohne Angabe bleibt die Detail-URL die ID. */
   externalIdSelector?: string;
   externalIdAttribute?: string;
+  /** Hängt den Termin an die ID an ("…#2026-12-08T19:00"). Nötig, wenn eine
+   * Detail-URL mehrere Aufführungen bündelt und kein eigenes ID-Element
+   * existiert (concerti.de, in-muenchen.de) — sonst überschreiben sich die
+   * Termine gegenseitig. */
+  externalIdWithDate?: boolean;
   /** Wiederverwendet das zuletzt gelesene Datum für unmittelbar folgende
    * Karten desselben Tages, wenn der Kalender das Datum nur an der ersten
    * Karte einer Tagesgruppe ausgibt. */
@@ -357,12 +362,15 @@ export function parseScrape(html: string, config: ScrapeConfig): ParseResult {
         )
         : null;
 
+      const baseExternalId = config.externalIdSelector
+        ? resolveUrl(extractText(item, config.externalIdSelector, config.externalIdAttribute ?? "href"), config.baseUrl)
+        : url;
       events.push({
         // Detail-URL ist die natürliche stabile ID, außer die Quelle bündelt
         // mehrere Termine unter einer URL (dann externalIdSelector).
-        externalId: config.externalIdSelector
-          ? resolveUrl(extractText(item, config.externalIdSelector, config.externalIdAttribute ?? "href"), config.baseUrl)
-          : url,
+        externalId: baseExternalId && config.externalIdWithDate
+          ? `${baseExternalId}#${startDateTime.slice(0, 16)}`
+          : baseExternalId,
         title,
         description,
         startDateTime,
@@ -616,10 +624,12 @@ function parseFlexibleDate(raw: string): string | null {
       // eindeutigen Unterscheidung vom Punkt-getrennten Datum selbst.
       // "H" als weiteres Uhrzeit-Suffix neben "Uhr": hfm-berlin.de schreibt
       // "19.30 H" statt "19.30 Uhr".
+      // Volle Stunden ohne Minuten: hfm-berlin.de "09.12.2026 19 H".
       const timeMatch = text.match(/(\d{1,2})[.:](\d{2})(?=\s*(?:Uhr|H\b|[–-]))/) ??
-        text.match(/\b(\d{1,2}):(\d{2})\b/);
+        text.match(/\b(\d{1,2}):(\d{2})\b/) ??
+        text.match(/\s(\d{1,2})()\s*(?:Uhr|H)\b/);
       const hour = timeMatch ? parseInt(timeMatch[1], 10) : 0;
-      const minute = timeMatch ? parseInt(timeMatch[2], 10) : 0;
+      const minute = timeMatch?.[2] ? parseInt(timeMatch[2], 10) : 0;
       const parsedYear = numericGerman[3] ? parseInt(numericGerman[3], 10) : null;
       const year = parsedYear != null
         ? (parsedYear < 100 ? 2000 + parsedYear : parsedYear)
