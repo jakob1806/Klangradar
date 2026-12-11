@@ -1,3 +1,4 @@
+import '../../../../core/images/cdn_image_url.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -49,7 +50,7 @@ class _ProfileAvatarEditorState extends ConsumerState<ProfileAvatarEditor> {
               radius: 38,
               backgroundColor: colors.accentPrimary,
               backgroundImage: avatar.valueOrNull != null
-                  ? NetworkImage(avatar.valueOrNull!)
+                  ? NetworkImage(cdnImageUrl(avatar.valueOrNull!))
                   : null,
               child: avatar.isLoading
                   ? const CircularProgressIndicator(color: Colors.white)

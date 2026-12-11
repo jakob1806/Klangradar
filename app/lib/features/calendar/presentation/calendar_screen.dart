@@ -1,3 +1,4 @@
+import '../../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -547,7 +548,7 @@ class _EventTile extends StatelessWidget {
             ? ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: CachedNetworkImage(
-                  imageUrl: event.imageUrl!,
+                  imageUrl: cdnImageUrl(event.imageUrl!),
                   fit: BoxFit.cover,
                   errorWidget: (context, url, error) => GenreArtwork(
                     genre: event.genre,

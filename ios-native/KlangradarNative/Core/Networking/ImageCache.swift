@@ -91,7 +91,27 @@ final class ImageCache: @unchecked Sendable {
     /// nach Freigabe durch Jakob einschalten.
     static let usesSupabaseTransforms = false
 
+    /// Öffentliche Storage-Bilder über den Cloudflare-Cache laden
+    /// (infra/cloudflare-image-cache, Claude Code 11.12.2026): spart
+    /// Supabase-Egress im Free Plan.
+    static let cdnBuckets: Set<String> = ["ingested-images", "entity-photos", "list-covers", "profile-avatars"]
+
+    static func cdnURL(_ url: URL) -> URL {
+        let marker = "/storage/v1/object/public/"
+        guard url.scheme == "https", url.host?.hasSuffix(".supabase.co") == true,
+              let range = url.path.range(of: marker) else { return url }
+        let path = String(url.path[range.upperBound...])
+        guard let bucket = path.split(separator: "/").first, cdnBuckets.contains(String(bucket)) else { return url }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "img.klangradar.com"
+        components.path = "/" + path
+        components.query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.query
+        return components.url ?? url
+    }
+
     static func sizedURL(_ url: URL, maxPixel: CGFloat) -> URL {
+        if !usesSupabaseTransforms { return wikimediaSizedURL(cdnURL(url), maxPixel: maxPixel) }
         if usesSupabaseTransforms, url.host?.hasSuffix(".supabase.co") == true, url.path.contains("/storage/v1/object/public/"),
            var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             components.path = url.path.replacingOccurrences(of: "/storage/v1/object/public/", with: "/storage/v1/render/image/public/")
@@ -101,6 +121,10 @@ final class ImageCache: @unchecked Sendable {
             ]
             return components.url ?? url
         }
+        return wikimediaSizedURL(url, maxPixel: maxPixel)
+    }
+
+    private static func wikimediaSizedURL(_ url: URL, maxPixel: CGFloat) -> URL {
         guard url.host == "upload.wikimedia.org" else { return url }
         var parts = url.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         // Erwartet: wikipedia/<projekt>/<x>/<xy>/<Datei>

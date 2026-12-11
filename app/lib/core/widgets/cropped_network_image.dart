@@ -1,3 +1,4 @@
+import '../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -42,7 +43,7 @@ class CroppedNetworkImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final image = CachedNetworkImage(
-      imageUrl: imageUrl,
+      imageUrl: cdnImageUrl(imageUrl),
       fit: BoxFit.cover,
       // Nur relevant, wenn kein Zuschnitt gesetzt ist (Fallback unten) —
       // siehe DetailHeroBackground für die -0.6-Begründung

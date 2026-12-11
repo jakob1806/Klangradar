@@ -1,0 +1,4 @@
+name = "klangradar-image-cache"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+routes = [{ pattern = "img.klangradar.com", custom_domain = true }]

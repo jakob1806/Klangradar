@@ -1,3 +1,4 @@
+import '../../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -188,7 +189,7 @@ class ListDetailScreen extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(10),
                                 child: e.imageUrl != null
                                     ? CachedNetworkImage(
-                                        imageUrl: e.imageUrl!,
+                                        imageUrl: cdnImageUrl(e.imageUrl!),
                                         fit: BoxFit.cover,
                                         memCacheWidth:
                                             (48 *
@@ -279,7 +280,7 @@ class _CoverEditorState extends ConsumerState<_CoverEditor> {
           children: [
             if (widget.coverImageUrl != null)
               CachedNetworkImage(
-                imageUrl: widget.coverImageUrl!,
+                imageUrl: cdnImageUrl(widget.coverImageUrl!),
                 fit: BoxFit.cover,
                 memCacheWidth:
                     (MediaQuery.sizeOf(context).width *

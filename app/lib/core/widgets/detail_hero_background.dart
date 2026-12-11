@@ -1,3 +1,4 @@
+import '../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -31,7 +32,7 @@ class DetailHeroBackground extends StatelessWidget {
       children: [
         if (photoUrl != null)
           CachedNetworkImage(
-            imageUrl: photoUrl!,
+            imageUrl: cdnImageUrl(photoUrl!),
             fit: BoxFit.cover,
             // Der feste Header ist oft schmaler/breiter als das Quellbild —
             // nah am oberen statt am mittleren Bildrand ausgerichtet

@@ -1,3 +1,4 @@
+import '../../../core/images/cdn_image_url.dart';
 import 'dart:async';
 
 import 'package:add_2_calendar/add_2_calendar.dart' as add2cal;
@@ -1030,7 +1031,7 @@ class _VenueSection extends StatelessWidget {
                       height: 72,
                       child: photoUrl != null
                           ? CachedNetworkImage(
-                              imageUrl: photoUrl,
+                              imageUrl: cdnImageUrl(photoUrl),
                               fit: BoxFit.cover,
                               errorWidget: (context, url, error) =>
                                   GenreArtwork(
