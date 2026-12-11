@@ -1,3 +1,4 @@
+import '../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -87,7 +88,7 @@ class _MyListCard extends StatelessWidget {
               children: [
                 if (list.coverImageUrl != null)
                   CachedNetworkImage(
-                    imageUrl: list.coverImageUrl!,
+                    imageUrl: cdnImageUrl(list.coverImageUrl!),
                     fit: BoxFit.cover,
                     memCacheWidth:
                         (260 * MediaQuery.devicePixelRatioOf(context)).round(),

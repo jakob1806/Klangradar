@@ -1,3 +1,4 @@
+import '../../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -315,7 +316,7 @@ class _FavoriteRowTile extends ConsumerWidget {
           borderRadius: BorderRadius.circular(10),
           child: e.imageUrl != null
               ? CachedNetworkImage(
-                  imageUrl: e.imageUrl!,
+                  imageUrl: cdnImageUrl(e.imageUrl!),
                   fit: BoxFit.cover,
                   errorWidget: (context, url, error) =>
                       GenreArtwork(genre: e.genre),

@@ -1,3 +1,4 @@
+import '../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -98,7 +99,7 @@ class _EntityAvatar extends StatelessWidget {
                     height: 56,
                     child: photoUrl != null
                         ? CachedNetworkImage(
-                            imageUrl: photoUrl!,
+                            imageUrl: cdnImageUrl(photoUrl!),
                             fit: BoxFit.cover,
                             errorWidget: (context, url, error) =>
                                 const GenreArtwork(

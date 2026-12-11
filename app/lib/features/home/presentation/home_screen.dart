@@ -1,3 +1,4 @@
+import '../../../core/images/cdn_image_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -298,7 +299,7 @@ class _Hero extends StatelessWidget {
           children: [
             if (imageUrl != null)
               CachedNetworkImage(
-                imageUrl: imageUrl,
+                imageUrl: cdnImageUrl(imageUrl),
                 fit: BoxFit.cover,
                 errorWidget: (context, url, error) =>
                     GenreArtwork(genre: genre, borderRadius: cardRadius),

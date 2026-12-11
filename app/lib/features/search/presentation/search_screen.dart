@@ -1,3 +1,4 @@
+import '../../../core/images/cdn_image_url.dart';
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -521,7 +522,7 @@ class _FilteredResultsList extends StatelessWidget {
               child: e.imageUrl == null
                   ? GenreArtwork(genre: e.genre)
                   : CachedNetworkImage(
-                      imageUrl: e.imageUrl!,
+                      imageUrl: cdnImageUrl(e.imageUrl!),
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,

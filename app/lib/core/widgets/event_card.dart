@@ -1,3 +1,4 @@
+import '../../core/images/cdn_image_url.dart';
 import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -75,7 +76,7 @@ class EventCard extends ConsumerWidget {
                   children: [
                     if (imageUrl != null)
                       CachedNetworkImage(
-                        imageUrl: imageUrl!,
+                        imageUrl: cdnImageUrl(imageUrl!),
                         fit: BoxFit.cover,
                         memCacheWidth: cacheWidth,
                         memCacheHeight: cacheHeight,

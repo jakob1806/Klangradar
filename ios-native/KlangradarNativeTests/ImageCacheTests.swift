@@ -17,3 +17,15 @@ final class ImageCacheTests: XCTestCase {
         }
     }
 }
+
+final class ImageCacheCDNTests: XCTestCase {
+    func testPublicStorageGoesThroughCDN() {
+        let url = URL(string: "https://abc.supabase.co/storage/v1/object/public/entity-photos/a/b.jpg")!
+        XCTAssertEqual(ImageCache.sizedURL(url, maxPixel: 400).absoluteString, "https://img.klangradar.com/entity-photos/a/b.jpg")
+    }
+
+    func testPrivateBucketStaysOnSupabase() {
+        let url = URL(string: "https://abc.supabase.co/storage/v1/object/public/diary-photos/x.jpg")!
+        XCTAssertEqual(ImageCache.sizedURL(url, maxPixel: 400), url)
+    }
+}
