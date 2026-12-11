@@ -7,10 +7,11 @@ const s = (crawl: number | null, failures: number | null) => ({
   consecutive_failures: failures,
 });
 
-Deno.test("Takt: ohne Fehler unverändert, mit Fehlern gestreckt bis täglich", () => {
-  assertEquals(effectiveFrequencyMinutes(s(60, 0)), 60);
-  assertEquals(effectiveFrequencyMinutes(s(60, null)), 60);
-  assertEquals(effectiveFrequencyMinutes(s(60, 2)), 240);
+Deno.test("Takt: ohne Fehler unverändert, mindestens 12 h, mit Fehlern gestreckt bis täglich", () => {
+  assertEquals(effectiveFrequencyMinutes(s(60, 0)), 720);
+  assertEquals(effectiveFrequencyMinutes(s(60, null)), 720);
+  assertEquals(effectiveFrequencyMinutes(s(60, 1)), 1440);
+  assertEquals(effectiveFrequencyMinutes(s(960, 0)), 960);
   assertEquals(effectiveFrequencyMinutes(s(60, 700)), 1440);
   assertEquals(effectiveFrequencyMinutes(s(3840, 3)), 3840);
   assertEquals(effectiveFrequencyMinutes(s(null, 1)), 1440);
