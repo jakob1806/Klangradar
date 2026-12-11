@@ -115,7 +115,10 @@ class _CollectionCard extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 if (coverUrl != null)
-                  CachedNetworkImage(imageUrl: cdnImageUrl(coverUrl), fit: BoxFit.cover)
+                  CachedNetworkImage(
+                    imageUrl: cdnImageUrl(coverUrl),
+                    fit: BoxFit.cover,
+                  )
                 else
                   Container(
                     color: colors.accentPrimary.withValues(alpha: 0.15),

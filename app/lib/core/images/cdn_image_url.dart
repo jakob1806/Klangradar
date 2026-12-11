@@ -2,7 +2,12 @@
 // Supabase-Storage über den Cloudflare-Cache img.klangradar.com laden
 // (infra/cloudflare-image-cache). Spart Supabase-Egress im Free Plan.
 const _storagePrefix = '.supabase.co/storage/v1/object/public/';
-const _cdnBuckets = {'ingested-images', 'entity-photos', 'list-covers', 'profile-avatars'};
+const _cdnBuckets = {
+  'ingested-images',
+  'entity-photos',
+  'list-covers',
+  'profile-avatars',
+};
 
 String cdnImageUrl(String url) {
   final i = url.indexOf(_storagePrefix);
