@@ -195,39 +195,72 @@ Deno.serve(async (req) => {
   let invalidTokensRemoved = 0;
   const errors: string[] = [];
 
+  // Sammelabfragen statt 5-6 REST-Anfragen je Änderung (Claude Code,
+  // 11.12.2026): jede REST-Anfrage ist ein Logeintrag; dieser Job erzeugte
+  // so ~190.000 Anfragen pro Tag und sprengte das Log-Kontingent.
+  const nowIso = new Date().toISOString();
+  const eventIds = [...new Set(changes.map((c) => c.event_id))];
+  const chunks = <T,>(list: T[], size = 150) =>
+    Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+  // deno-lint-ignore no-explicit-any
+  const loadAll = async (build: (ids: string[]) => any, ids: string[]) => {
+    const rows: Record<string, unknown>[] = [];
+    for (const part of chunks(ids)) {
+      const { data, error } = await build(part);
+      if (error) throw new Error(error.message);
+      rows.push(...(data ?? []));
+    }
+    return rows;
+  };
+  const eventsById = new Map<string, { title: string; slug: string; start_datetime: string }>();
+  for (const e of await loadAll((ids) => supabase.from("events").select("id, title, slug, start_datetime").in("id", ids).gte("start_datetime", nowIso), eventIds)) {
+    eventsById.set(e.id as string, e as { title: string; slug: string; start_datetime: string });
+  }
+  const futureIds = [...eventsById.keys()];
+  const usersByEvent = new Map<string, Set<string>>();
+  const addUser = (eventId: string, userId: string) => {
+    if (!usersByEvent.has(eventId)) usersByEvent.set(eventId, new Set());
+    usersByEvent.get(eventId)!.add(userId);
+  };
+  const [favRows, plannedRows, aboRows, liveRows] = futureIds.length
+    ? await Promise.all([
+      loadAll((ids) => supabase.from("favorites").select("event_id, user_id").in("event_id", ids), futureIds),
+      loadAll((ids) => supabase.from("event_attendance").select("event_id, user_id").in("event_id", ids).eq("status", "planned"), futureIds),
+      loadAll((ids) => supabase.from("event_concert_subscriptions").select("event_id, subscription_id").in("event_id", ids), futureIds),
+      loadAll((ids) => supabase.from("live_activity_tokens").select("event_id").in("event_id", ids), futureIds),
+    ])
+    : [[], [], [], []];
+  for (const r of [...favRows, ...plannedRows]) addUser(r.event_id as string, r.user_id as string);
+  const aboIdsAll = [...new Set(aboRows.map((r) => r.subscription_id as string))];
+  if (aboIdsAll.length) {
+    const subUsers = await loadAll((ids) => supabase.from("user_concert_subscriptions").select("subscription_id, user_id").in("subscription_id", ids), aboIdsAll);
+    const usersBySub = new Map<string, string[]>();
+    for (const r of subUsers) usersBySub.set(r.subscription_id as string, [...(usersBySub.get(r.subscription_id as string) ?? []), r.user_id as string]);
+    for (const r of aboRows) for (const u of usersBySub.get(r.subscription_id as string) ?? []) addUser(r.event_id as string, u);
+  }
+  const eventsWithLiveActivity = new Set(liveRows.map((r) => r.event_id as string));
+  // Live-Aktivitäten nur für frische Änderungen (seit dem letzten Takt),
+  // sonst würden sie bei jedem Lauf drei Tage lang erneut gesendet.
+  // 80 min: Zeitänderungen meldet notificationFor() erst nach 60 min.
+  const liveSince = Date.now() - 80 * 60 * 1000;
+
   for (const change of changes) {
     try {
-      const { data: event } = await supabase
-        .from("events")
-        .select("title, slug, start_datetime")
-        .eq("id", change.event_id)
-        .gte("start_datetime", new Date().toISOString())
-        .maybeSingle();
+      const event = eventsById.get(change.event_id);
       if (!event) continue;
 
       const notification = notificationFor(change, event.title as string, event.start_datetime as string);
       if (!notification) continue;
 
-      // Laufende Live-Aktivitäten zu diesem Konzert direkt aktualisieren
-      // (06.11.2026): neue Zeiten bzw. Hinweis auf Absage/Umbesetzung.
-      try {
-        await updateLiveActivities(supabase, change.event_id, notification.body);
-      } catch (err) {
-        errors.push(`live-activity ${change.event_id}: ${err instanceof Error ? err.message : String(err)}`);
+      if (eventsWithLiveActivity.has(change.event_id) && Date.parse(change.changed_at) >= liveSince) {
+        try {
+          await updateLiveActivities(supabase, change.event_id, notification.body);
+        } catch (err) {
+          errors.push(`live-activity ${change.event_id}: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
 
-      // Gemerkt, geplant oder im Abo.
-      const [{ data: favs }, { data: planned }, { data: aboLinks }] = await Promise.all([
-        supabase.from("favorites").select("user_id").eq("event_id", change.event_id),
-        supabase.from("event_attendance").select("user_id").eq("event_id", change.event_id).eq("status", "planned"),
-        supabase.from("event_concert_subscriptions").select("subscription_id").eq("event_id", change.event_id),
-      ]);
-      const aboIds = (aboLinks ?? []).map((r: { subscription_id: string }) => r.subscription_id);
-      const { data: aboUsers } = aboIds.length
-        ? await supabase.from("user_concert_subscriptions").select("user_id").in("subscription_id", aboIds)
-        : { data: [] };
-      const favoriteRows = [...new Set([...(favs ?? []), ...(planned ?? []), ...(aboUsers ?? [])].map((r: { user_id: string }) => r.user_id))]
-        .map((user_id) => ({ user_id }));
+      const favoriteRows = [...(usersByEvent.get(change.event_id) ?? [])].map((user_id) => ({ user_id }));
       if (favoriteRows.length === 0) continue;
 
       for (const fav of favoriteRows) {
