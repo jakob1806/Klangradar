@@ -12,15 +12,14 @@ struct FavoriteEventsView: View {
     @State private var loaded = false
 
     var body: some View {
-        List(events) { event in
-            NavigationLink {
-                EventDetailView(
-                    event: event,
-                    repository: eventRepository,
-                    contentRepository: contentRepository
-                )
-            } label: {
-                FavoriteEventRow(event: event)
+        // 13.12.2026: chronologisch – kommende Konzerte zuerst (nächstes oben),
+        // vergangene getrennt darunter (zuletzt gewesenes oben).
+        List {
+            if !upcoming.isEmpty {
+                Section { ForEach(upcoming) { row($0) } }
+            }
+            if !past.isEmpty {
+                Section("Vergangen") { ForEach(past) { row($0) } }
             }
         }
             .overlay { if events.isEmpty && loaded { ContentUnavailableView("Noch keine Favoriten", systemImage: "heart", description: Text("Markierte Veranstaltungen erscheinen hier.")) } }
@@ -37,6 +36,27 @@ struct FavoriteEventsView: View {
                 events = (try? await eventRepository.enrichingImages(in: merged)) ?? merged
             }
     }
+
+    /// Bis 3 Stunden nach Beginn gilt ein Konzert noch als kommend.
+    private var cutoff: Date { .now.addingTimeInterval(-3 * 3600) }
+
+    private var upcoming: [ConcertEvent] {
+        events.filter { ($0.startDate ?? .distantFuture) >= cutoff }
+            .sorted { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }
+    }
+
+    private var past: [ConcertEvent] {
+        events.filter { ($0.startDate ?? .distantFuture) < cutoff }
+            .sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
+    }
+
+    private func row(_ event: ConcertEvent) -> some View {
+        NavigationLink {
+            EventDetailView(event: event, repository: eventRepository, contentRepository: contentRepository)
+        } label: {
+            FavoriteEventRow(event: event)
+        }
+    }
 }
 
 /// Für die "Geplant"-Kachel unter "Mein Klangradar" -- Events, die per
@@ -51,7 +71,7 @@ struct PlannedEventsListView: View {
     @State private var events: [ConcertEvent] = []
 
     var body: some View {
-        List(events) { event in
+        List(events.sorted { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }) { event in
             NavigationLink {
                 EventDetailView(event: event, repository: eventRepository, contentRepository: contentRepository)
             } label: {
