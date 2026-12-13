@@ -1,6 +1,7 @@
 Neu in dieser Version
 
 • Erinnerungen: Glocke auf der Konzertseite – Zeitpunkt frei wählen (1 Woche, Vortag, 1 Std. vorher oder eigene Zeit), mit Notiz.
+• Live-Aktivität am Konzerttag neu gestaltet: kompakter, nichts mehr abgeschnitten, Ticket-Knopf oben rechts.
 Neu
 • Restkarten- und Preisalarm für gemerkte Konzerte.
 • Kalender (Profil → Einstellungen → Kalender): Überschneidungen anzeigen, Konzerte mit Ticket automatisch eintragen.

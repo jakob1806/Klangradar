@@ -368,68 +368,84 @@ private struct StationRow: View {
     }
 }
 
-/// Sperrbildschirm: Kopf, großer Countdown, Platz, Fortschritt, Stationen.
+/// Sperrbildschirm (Redesign 13.12.2026): kompakt, damit nichts mehr
+/// abgeschnitten wird. Kopf mit Titel + runder Ticket-Knopf, links großer
+/// Countdown, rechts Platz oder Uhrzeit, darunter Fortschritt und höchstens
+/// drei kommende Stationen in einer Zeile. Keine doppelten Angaben.
 private struct LockScreenConcertView: View {
     let attributes: ConcertActivityAttributes
     let state: ConcertActivityAttributes.ContentState
 
     var body: some View {
         let evening = Evening(attributes: attributes, state: state)
+        let over = evening.next == nil || evening.isCancelled
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(attributes.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                Spacer(minLength: 4)
-                Text(attributes.venue).font(.caption).foregroundStyle(islandDim).lineLimit(1)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(attributes.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(attributes.venue).font(.caption).foregroundStyle(islandDim).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let url = URL(string: over ? "de.klangradar.native://event/\(attributes.slug)" : "de.klangradar.native://ticket/\(attributes.slug)") {
+                    Link(destination: url) {
+                        Label(over ? "Bewerten" : "Ticket", systemImage: over ? "star.fill" : "ticket.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(.white.opacity(0.16), in: Capsule())
+                    }
+                }
             }
-            HStack(alignment: .bottom) {
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(evening.phaseLabel).font(.caption.weight(.semibold)).foregroundStyle(islandDim)
-                    CountdownText(evening: evening, size: 34).foregroundStyle(.white)
+                    Text(evening.phaseLabel).font(.caption.weight(.semibold)).foregroundStyle(islandAccent).lineLimit(1)
+                    if let next = evening.next, !evening.isCancelled {
+                        Text(timerInterval: evening.now...next.time, countsDown: true)
+                            .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: 150, alignment: .leading)
+                    } else {
+                        Text(evening.isCancelled ? "Abgesagt" : "Vorbei")
+                            .font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    }
                 }
                 Spacer(minLength: 8)
                 if let seat = SharedSeatStore.seat(forSlug: attributes.slug) {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("Dein Platz").font(.caption2).foregroundStyle(islandDim)
                         Text(seat.summary).font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                            .multilineTextAlignment(.trailing).lineLimit(2)
+                            .multilineTextAlignment(.trailing).lineLimit(1)
                     }
-                } else {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(evening.nextLabel).font(.caption2).foregroundStyle(islandDim)
-                        Text(evening.nextClock).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                    }
+                } else if let playing = evening.nowPlaying {
+                    Text(playing.current).font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        .multilineTextAlignment(.trailing).lineLimit(2).frame(maxWidth: 150, alignment: .trailing)
                 }
             }
-            if let segment = evening.segment {
+            if let segment = evening.segment, !evening.isCancelled {
                 ProgressView(timerInterval: segment, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                     .tint(islandAccent)
-            }
-            StationRow(evening: evening, dim: islandDim, highlight: islandAccent)
-            if let playing = evening.nowPlaying {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Jetzt: \(playing.current)").font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                    if let next = playing.next {
-                        Text("Danach: \(next)").font(.caption2).foregroundStyle(islandDim).lineLimit(1)
-                    }
-                }
             }
             if let notice = state.notice, !notice.isEmpty {
                 Text(notice).font(.caption.weight(.semibold))
                     .foregroundStyle(evening.isCancelled ? Color(red: 1, green: 0.55, blue: 0.5) : islandAccent)
-                    .lineLimit(2)
-            }
-            // Knöpfe (06.11.2026): Ticket mit voller Helligkeit, nach dem
-            // Konzert bewerten; beide öffnen die App an der richtigen Stelle.
-            HStack(spacing: 8) {
-                if evening.next == nil || evening.isCancelled {
-                    ActivityButton(title: "Konzert bewerten", url: "de.klangradar.native://event/\(attributes.slug)")
-                } else {
-                    // 07.11.2026: nur noch ein Knopf, damit es übersichtlich bleibt.
-                    ActivityButton(title: "Ticket zeigen", url: "de.klangradar.native://ticket/\(attributes.slug)")
+                    .lineLimit(1)
+            } else if !over {
+                let upcoming = Array(evening.stations.filter { $0.time > evening.now }.prefix(3))
+                HStack(spacing: 14) {
+                    ForEach(upcoming) { station in
+                        HStack(spacing: 4) {
+                            Text(station.label).foregroundStyle(islandDim)
+                            Text((station.estimated ? "~" : "") + clock(station.time))
+                                .fontWeight(station.id == evening.next?.id ? .bold : .medium)
+                                .foregroundStyle(.white)
+                        }
+                        .font(.caption.monospacedDigit()).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         }
-        .padding(14)
+        .padding(.horizontal, 16).padding(.vertical, 14)
     }
 }
 
