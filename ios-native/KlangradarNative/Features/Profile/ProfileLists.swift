@@ -13,16 +13,13 @@ struct FavoriteEventsView: View {
 
     var body: some View {
         // 13.12.2026: chronologisch – kommende Konzerte zuerst (nächstes oben),
-        // vergangene getrennt darunter (zuletzt gewesenes oben).
+        // vergangene werden nicht angezeigt (Nutzerwunsch 13.12.2026).
         List {
             if !upcoming.isEmpty {
                 Section { ForEach(upcoming) { row($0) } }
             }
-            if !past.isEmpty {
-                Section("Vergangen") { ForEach(past) { row($0) } }
-            }
         }
-            .overlay { if events.isEmpty && loaded { ContentUnavailableView("Noch keine Favoriten", systemImage: "heart", description: Text("Markierte Veranstaltungen erscheinen hier.")) } }
+            .overlay { if upcoming.isEmpty && loaded { ContentUnavailableView("Noch keine Favoriten", systemImage: "heart", description: Text("Markierte Veranstaltungen erscheinen hier.")) } }
             .overlay { if events.isEmpty && !loaded { ProgressView() } }
             .navigationTitle("Gemerkt")
             .task {
@@ -43,11 +40,6 @@ struct FavoriteEventsView: View {
     private var upcoming: [ConcertEvent] {
         events.filter { ($0.startDate ?? .distantFuture) >= cutoff }
             .sorted { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }
-    }
-
-    private var past: [ConcertEvent] {
-        events.filter { ($0.startDate ?? .distantFuture) < cutoff }
-            .sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
     }
 
     private func row(_ event: ConcertEvent) -> some View {
