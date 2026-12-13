@@ -13,6 +13,8 @@ struct EventDetailView: View {
     @State private var loadError: String?
     @State private var isOfflineCopy = false
     @State private var showsRecap = false
+    @State private var showsReminder = false
+    @State private var hasReminders = false
     @State private var fullScreenImage: FullScreenImageReference?
     @State private var showsAllOtherDates = false
     @State private var showsAllParticipants = false
@@ -156,6 +158,10 @@ struct EventDetailView: View {
         )) { Button("OK", role: .cancel) { attendanceError = nil } } message: {
             Text(attendanceError ?? "Bitte versuche es erneut.")
         }
+        .sheet(isPresented: $showsReminder) {
+            ConcertReminderSheet(event: event) { hasReminders = !ConcertReminderStore.reminders(for: event.id).isEmpty }
+        }
+        .onAppear { hasReminders = !ConcertReminderStore.reminders(for: event.id).isEmpty }
         .sheet(isPresented: $showsRecap) {
             ConcertRecapSheet(event: event, program: recapProgram)
         }
@@ -246,6 +252,13 @@ struct EventDetailView: View {
                             systemImage: favorites.ids.contains(event.id) ? "heart.fill" : "heart",
                             label: "Favorit"
                         ) { Task { await favorites.toggle(event.id) } }
+                        // 13.12.2026: eigene Erinnerung mit frei wählbarer Zeit.
+                        if (event.startDate ?? .distantPast) > .now {
+                            heroButton(
+                                systemImage: hasReminders ? "bell.badge.fill" : "bell",
+                                label: hasReminders ? "Erinnerungen bearbeiten" : "Erinnerung einstellen"
+                            ) { showsReminder = true }
+                        }
                         // Nutzerwunsch 24.10.2026: Kalender, Teilen und Freunde
                         // in einem "…"-Menü statt drei einzelner Knöpfe.
                         Menu {
