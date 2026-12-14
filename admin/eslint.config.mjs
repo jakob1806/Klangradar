@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Fertiger Build der Liess-Web-App (eigenes Repo, minifiziert)
+    "public/liess/**",
   ]),
 ]);
 
