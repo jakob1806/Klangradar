@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Liess (Familien-App, eigenes Repo jakob1806/Liess) als statische Web-App unter /liess.
+  // Der Build liegt in public/liess (tools/publish_web.sh im Liess-Repo), hier nur der Einstieg.
+  async rewrites() {
+    return [{ source: "/liess", destination: "/liess/index.html" }];
+  },
   experimental: {
     serverActions: {
       // Default ist 1MB — der manuelle Bild-Upload (image-research/actions.ts

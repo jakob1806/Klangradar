@@ -58,5 +58,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|prototypes(?:/|$)|app-preview/|email/|favicon.ico|.*\\.svg$).*)"],
+  matcher: ["/((?!_next/static|_next/image|prototypes(?:/|$)|liess(?:/|$)|app-preview/|email/|favicon.ico|.*\\.svg$).*)"],
 };
