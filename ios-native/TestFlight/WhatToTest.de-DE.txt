@@ -1,6 +1,7 @@
 Neu in dieser Version
 
 • Erinnerungen: Glocke auf der Konzertseite – Zeitpunkt frei wählen (1 Woche, Vortag, 1 Std. vorher oder eigene Zeit), mit Notiz.
+• Doppelte Konzerte: über „…“ → „Doppelter Eintrag?“ selbst zusammenführen (24 h rückgängig machbar). Programme werden genauer erkannt (z. B. Sinfonie Nr. 4 ≠ Nr. 7).
 • Live-Aktivität am Konzerttag neu gestaltet: kompakter, nichts mehr abgeschnitten, Ticket-Knopf oben rechts.
 Neu
 • Restkarten- und Preisalarm für gemerkte Konzerte.

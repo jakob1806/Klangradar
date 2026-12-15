@@ -25,7 +25,7 @@ const KEY_SIGNATURE =
 // Katalog: Kürzel + Zahl, optional "Nr. 3" (Op. 10 Nr. 3). "D" nur vor Zahl
 // (sonst "D-Dur"), "K." als KV-Synonym.
 const CATALOG =
-  /\b(op(?:us)?|bwv|kv|k|hob|woo|rv|hwv|d)\.?\s*((?:[ivx]+[a-z]?:)?\d+[a-z]?)(?:\s*,?\s*(?:nr|no)\.?\s*(\d+))?/i;
+  /\b(op(?:us)?|bwv|kv|k|hob|woo|rv|hwv|wab|sz|bb|trv|d)\.?\s*((?:[ivx]+[a-z]?:)?\d+[a-z]?)(?:\s*,?\s*(?:nr|no)\.?\s*(\d+))?/i;
 
 const GENRES: [RegExp, string][] = [
   [/\b(?:klavierkonzert|piano\s+concerto|konzert\s+für\s+klavier(?:\s+und\s+orchester)?|concerto\s+for\s+piano)\b/i, "klavierkonzert"],
@@ -88,9 +88,26 @@ export function workIdentity(title: string, catalogNumber?: string | null): Work
   return { catalog: catalogKey(title, catalogNumber), numbered: numberedKey(title), normalized: normalizedWorkTitle(title) };
 }
 
-/** Gleiches Werk (Komponist muss vorher übereinstimmen). */
+/** Laufende Nummer ("Nr. 2") unabhängig von der Gattung. */
+function plainNumber(title: string): string | null {
+  return baseNormalize(title).match(/\b(?:nr|no|nummer)\.?\s*(\d+)\b/)?.[1] ?? null;
+}
+
+/** Harte Widersprüche (andere Nummer/anderes Werkverzeichnis/andere Gattung).
+ * Für Fuzzy-Treffer: ähnlicher Titel reicht dann nie. */
+export function worksConflict(a: WorkIdentity, b: WorkIdentity): boolean {
+  if (a.catalog && b.catalog && a.catalog !== b.catalog) return true;
+  if (a.numbered && b.numbered && a.numbered !== b.numbered) return true;
+  const na = plainNumber(a.normalized), nb = plainNumber(b.normalized);
+  return !!(na && nb && na !== nb);
+}
+
+/** Gleiches Werk (Komponist muss vorher übereinstimmen).
+ * 15.12.2026: Ein Widerspruch schließt aus – vorher galt "Suite Nr. 1 op. 43"
+ * = "Suite Nr. 2 op. 43", weil nur das Werkverzeichnis verglichen wurde. */
 export function sameWork(a: WorkIdentity, b: WorkIdentity): boolean {
-  if (a.catalog && b.catalog) return a.catalog === b.catalog;
-  if (a.numbered && b.numbered) return a.numbered === b.numbered;
+  if (worksConflict(a, b)) return false;
+  if (a.catalog && b.catalog) return true;
+  if (a.numbered && b.numbered) return true;
   return a.normalized.length > 0 && a.normalized === b.normalized;
 }

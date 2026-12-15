@@ -41,7 +41,7 @@
 // TAVILY_API_KEY (siehe _shared/tavily.ts) für die Kandidaten-Anreicherung.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { sameWork, workIdentity } from "../_shared/workIdentity.ts";
+import { sameWork, workIdentity, worksConflict } from "../_shared/workIdentity.ts";
 import {
   type AiFunctionDeclaration,
   callAiFunction,
@@ -1225,7 +1225,10 @@ Deno.serve(async (req) => {
           (existing: { title: string; composer_id: string | null }) =>
             normalizeTitleForMatch(existing.title) === normalizedTitle &&
             // Gleicher Titel, aber anderer Komponist = anderes Werk.
-            !(composerId && existing.composer_id && existing.composer_id !== composerId),
+            !(composerId && existing.composer_id && existing.composer_id !== composerId) &&
+            // 15.12.2026: Ohne erkannten Komponisten kein Werk eines bekannten
+            // Komponisten übernehmen ("Sinfonie Nr. 5" ist bei jedem anders).
+            !(composerId == null && existing.composer_id != null),
         );
 
         // Kein exakter Treffer nach Normalisierung — Fuzzy-Fallback über
@@ -1287,7 +1290,11 @@ Deno.serve(async (req) => {
         // Abgleich braucht es einen deutlich höheren Schwellwert, der nur
         // noch nahezu identische Titel durchlässt.
         const similarityThreshold = composersConfirmedEqual ? 0.6 : 0.92;
-        const fuzzyIsSameWork = fuzzyMatch != null && !composerConflict &&
+        // 15.12.2026: "Sinfonie Nr. 4" und "Sinfonie Nr. 7" sind sich per
+        // Trigramm sehr ähnlich – widersprechende Nummern schließen aus.
+        const numberConflict = fuzzyMatch != null &&
+          worksConflict(workIdentity(w.title, w.catalogNumber), workIdentity(fuzzyMatch.title, fuzzyMatch.catalog_number));
+        const fuzzyIsSameWork = fuzzyMatch != null && !composerConflict && !numberConflict &&
           fuzzyMatch.similarity >= similarityThreshold;
 
         let workId: string;

@@ -14,6 +14,7 @@ struct EventDetailView: View {
     @State private var isOfflineCopy = false
     @State private var showsRecap = false
     @State private var showsReminder = false
+    @State private var showsDuplicateMerge = false
     @State private var hasReminders = false
     @State private var fullScreenImage: FullScreenImageReference?
     @State private var showsAllOtherDates = false
@@ -161,6 +162,12 @@ struct EventDetailView: View {
         .sheet(isPresented: $showsReminder) {
             ConcertReminderSheet(event: event) { hasReminders = !ConcertReminderStore.reminders(for: event.id).isEmpty }
         }
+        .sheet(isPresented: $showsDuplicateMerge) {
+            DuplicateMergeSheet(event: event) { keptID in
+                // Dieser Eintrag wurde ausgeblendet: zurück zur Liste.
+                if keptID != event.id { dismiss() }
+            }
+        }
         .onAppear { hasReminders = !ConcertReminderStore.reminders(for: event.id).isEmpty }
         .sheet(isPresented: $showsRecap) {
             ConcertRecapSheet(event: event, program: recapProgram)
@@ -285,6 +292,9 @@ struct EventDetailView: View {
                                        systemImage: favorites.ids.contains(event.id) ? "bell.fill" : "bell") {
                                     Task { await favorites.toggle(event.id) }
                                 }
+                            }
+                            if reportStore.auth.userID != nil {
+                                Button("Doppelter Eintrag?", systemImage: "square.on.square") { showsDuplicateMerge = true }
                             }
                         } label: {
                             heroButtonLabel(systemImage: "ellipsis")
