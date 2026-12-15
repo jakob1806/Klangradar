@@ -6,7 +6,7 @@
 // Logik zuerst entstand, statt sie für jede weitere Quelle zu duplizieren.
 
 import { assessEnsembleName } from "./entityNameValidation.ts";
-import { sameWork, workIdentity } from "./workIdentity.ts";
+import { sameWork, workIdentity, worksConflict } from "./workIdentity.ts";
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -55,7 +55,7 @@ export async function resolveWork(supabase: SupabaseClient, title: string, compo
     p_composer_id: composerId,
     p_result_limit: 1,
   });
-  if (matches?.[0]?.similarity >= 0.9) {
+  if (matches?.[0]?.similarity >= 0.9 && !worksConflict(workIdentity(title), workIdentity(matches[0].title ?? ""))) {
     await supabase.from("entity_aliases").upsert(
       { entity_type: "work", entity_id: matches[0].id, alias: title },
       { onConflict: "entity_type,entity_id,alias_normalized" },

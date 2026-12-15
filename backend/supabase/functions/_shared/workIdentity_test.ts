@@ -34,3 +34,9 @@ Deno.test("Verschiedene Werke bleiben getrennt", () => {
   assertEquals(numberedKey("D-Dur Serenade"), null);
   assertEquals(catalogKey("Sinfonie D-Dur"), null);
 });
+
+Deno.test("Widersprüchliche Nummern trotz gleichem Werkverzeichnis", () => {
+  assertEquals(sameWork(workIdentity("Suite Nr. 2 aus »Bacchus et Ariane« op. 43"), workIdentity("Suite Nr. 1 aus »Bacchus et Ariane« op. 43")), false);
+  assertEquals(sameWork(workIdentity("Symphonie Nr. 4 Es-Dur WAB 104"), workIdentity("Symphonie Nr. 7 E-Dur WAB 107")), false);
+  assertEquals(sameWork(workIdentity("Symphonie Nr. 4 Es-Dur WAB 104 »Romantische«"), workIdentity("Sinfonie Nr. 4")), true);
+});
