@@ -89,3 +89,33 @@ final class SeatParserRegressionTests: XCTestCase {
         XCTAssertEqual(SeatParser.parse(lines).seat, "7")
     }
 }
+
+// 16.12.2026: Kategorien, neue Schreibweisen und Lernen aus Korrekturen.
+final class SeatParserCategoryAndMemoryTests: XCTestCase {
+    func testCategoryIsRecognized() {
+        let seat = TicketStore.parseSeat("Rang Mitte\nReihe: 1\nSitz: 7\nKat. V U30-Ticket\nPreis: 11,00 EUR")
+        XCTAssertEqual(seat.extras.first { $0.label == "Kategorie" }?.value, "V")
+        XCTAssertEqual(seat.seat, "7")
+        XCTAssertEqual(TicketStore.parseSeat("Preiskategorie 2\nReihe 4 Platz 9").extras.first { $0.label == "Kategorie" }?.value, "2")
+    }
+
+    func testNewSpellings() {
+        let seat = TicketStore.parseSeat("Reihen-Nr 12 Sitzplatz 3\nEingangstür B")
+        XCTAssertEqual(seat.seat, "3")
+        XCTAssertEqual(seat.entrance, "B")
+    }
+
+    func testStandingArea() {
+        XCTAssertEqual(TicketStore.parseSeat("Stehplatz Innenraum\nPreis 30 EUR").block.isEmpty, false)
+    }
+
+    func testLessonFromCorrection() {
+        let scan = "Saal 1\nBank 4 Stuhl 17"
+        let parsed = TicketStore.parseSeat(scan)
+        var final = parsed
+        final.seat = "17"
+        XCTAssertEqual(parsed.seat, "17")
+        final.row = "4"
+        XCTAssertTrue(SeatMemory.lessons(scanText: scan, parsed: parsed, final: final).contains { $0.label == "bank" && $0.kind == .row })
+    }
+}

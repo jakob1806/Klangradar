@@ -1,6 +1,9 @@
 Neu in dieser Version
 
 • Erinnerungen: Glocke auf der Konzertseite – Zeitpunkt frei wählen (1 Woche, Vortag, 1 Std. vorher oder eigene Zeit), mit Notiz.
+• Weitere Duplikate werden automatisch zusammengeführt (z. B. gleicher Saal und gleiche Uhrzeit, ein Titel nennt die Werke, der andere die Mitwirkenden).
+• Ticket-Platz: erkennt jetzt auch Preiskategorie, Stehplatz und weitere Schreibweisen. Korrigierst du einen Wert, lernt die Erkennung die Bezeichnung dazu.
+• Dynamic Island (aufgeklappt) neu: kurzer Countdown links, Uhrzeit rechts, darunter Titel und Ort – nichts mehr abgeschnitten.
 • Doppelte Konzerte: über „…“ → „Doppelter Eintrag?“ selbst zusammenführen (24 h rückgängig machbar). Programme werden genauer erkannt (z. B. Sinfonie Nr. 4 ≠ Nr. 7).
 • Live-Aktivität am Konzerttag neu gestaltet: kompakter, nichts mehr abgeschnitten, Ticket-Knopf oben rechts.
 Neu

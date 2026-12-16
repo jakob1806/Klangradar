@@ -193,36 +193,41 @@ struct ConcertLiveActivity: Widget {
         } dynamicIsland: { context in
             let evening = Evening(attributes: context.attributes, state: context.state)
             return DynamicIsland {
+                // 16.12.2026: Redesign – kurze Bezeichnungen, linksbündiger
+                // Countdown, unten nur Titel/Ort; keine doppelte Zeitenzeile,
+                // kein abgeschnittener Knopf (Tippen öffnet die Konzertseite).
                 DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(evening.phaseLabel).font(.caption2.weight(.semibold)).foregroundStyle(islandDim)
-                        CountdownText(evening: evening, size: 26)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(evening.shortPhaseLabel).font(.caption2.weight(.semibold)).foregroundStyle(islandAccent).lineLimit(1)
+                        if let next = evening.next, !evening.isCancelled {
+                            Text(timerInterval: evening.now...next.time, countsDown: true)
+                                .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: 120, alignment: .leading)
+                        } else {
+                            Text(evening.isCancelled ? "Abgesagt" : "Vorbei").font(.system(size: 22, weight: .bold, design: .rounded))
+                        }
                     }
-                    .padding(.leading, 4)
+                    .padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(evening.nextLabel).font(.caption2.weight(.semibold)).foregroundStyle(islandDim)
-                        Text(evening.nextClock).font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(evening.nextLabel).font(.caption2.weight(.semibold)).foregroundStyle(islandDim).lineLimit(1)
+                        Text(evening.nextClock).font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
                     }
-                    .padding(.trailing, 4)
+                    .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Text(context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Spacer(minLength: 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        if let notice = context.state.notice, !notice.isEmpty {
+                            Text(notice).font(.caption.weight(.semibold)).foregroundStyle(islandAccent).lineLimit(1)
+                        } else {
                             Text(context.attributes.venue).font(.caption).foregroundStyle(islandDim).lineLimit(1)
                         }
-                        StationRow(evening: evening, dim: islandDim, highlight: islandAccent)
-                        if let notice = context.state.notice, !notice.isEmpty {
-                            Text(notice).font(.caption2.weight(.semibold)).foregroundStyle(islandAccent).lineLimit(1)
-                        }
-                        if evening.next != nil, !evening.isCancelled {
-                            ActivityButton(title: "Ticket zeigen", url: "de.klangradar.native://ticket/\(context.attributes.slug)")
-                        }
                     }
-                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 6)
                 }
             } compactLeading: {
                 PhaseRing(evening: evening).frame(width: 18, height: 18)
@@ -283,6 +288,19 @@ private struct Evening {
         case "second": return "Pause · noch"
         case "end": return "Ende in ca."
         default: return ""
+        }
+    }
+
+    /// Kurzform für die Dynamic Island (kein „Einlass läuft · …“).
+    var shortPhaseLabel: String {
+        if isCancelled { return "Abgesagt" }
+        switch next?.id {
+        case "doors": return "Einlass in"
+        case "start": return "Beginn in"
+        case "pause": return "Pause in"
+        case "second": return "Pause · noch"
+        case "end": return "Ende in"
+        default: return "Vorbei"
         }
     }
 
