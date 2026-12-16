@@ -13,10 +13,10 @@ struct AttendanceCandidate: Sendable {
 
 /// Nutzerwunsch: statt eines Standort-Checks, der das manuelle "Als besucht
 /// markieren" blockiert (siehe EventDetailView), läuft die Standort-
-/// Erkennung jetzt passiv im Hintergrund per Geofencing. Sie markiert
-/// NIEMALS selbstständig als besucht — sie löst nur eine lokale
-/// Benachrichtigung aus, die zu einem eigenen Bestätigungs-Popup
-/// (Ja/Nein, siehe AttendanceConfirmationPrompt) führt.
+/// Erkennung jetzt passiv im Hintergrund per Geofencing. Seit 16.12.2026
+/// (Nutzerwunsch): Ist man bei einem gemerkten Konzert zur Konzertzeit vor
+/// Ort, zählt es automatisch als erlebt; nach dem Konzert folgt eine
+/// Mitteilung, die den Tagebuch-Eintrag vorbefüllt öffnet.
 ///
 /// Bewusst kein fortlaufendes Standort-Tracking: `startMonitoring(for:)`
 /// weckt die App nur beim Betreten einer der (max. 20 gleichzeitig
@@ -28,6 +28,9 @@ final class AttendanceLocationMonitor: NSObject, CLLocationManagerDelegate, Obse
     nonisolated static let notificationCategoryID = "ATTENDANCE_CONFIRM"
     nonisolated static let eventIDUserInfoKey = "attendanceEventID"
     nonisolated static let eventTitleUserInfoKey = "attendanceTitle"
+    nonisolated static let journalCategoryID = "ATTENDANCE_JOURNAL"
+    nonisolated static let journalStartUserInfoKey = "attendanceStart"
+    private static let metaKey = "attendance.regionMeta"
 
     struct PendingConfirmation: Identifiable {
         let eventID: UUID
@@ -36,6 +39,8 @@ final class AttendanceLocationMonitor: NSObject, CLLocationManagerDelegate, Obse
     }
 
     @Published var pendingConfirmation: PendingConfirmation?
+    /// Nach dem Konzert: Tagebuch-Eintrag vorbefüllt öffnen.
+    @Published var pendingJournal: ConcertJournalEntry?
 
     private let manager = CLLocationManager()
     private var repository: UserRepository?
@@ -44,6 +49,7 @@ final class AttendanceLocationMonitor: NSObject, CLLocationManagerDelegate, Obse
 
     private override init() {
         super.init()
+        loadMeta()
         manager.delegate = self
         // WICHTIG: `allowsBackgroundLocationUpdates = true` NICHT setzen —
         // das ist nur für fortlaufende Standort-Updates (startUpdatingLocation)
@@ -97,7 +103,31 @@ final class AttendanceLocationMonitor: NSObject, CLLocationManagerDelegate, Obse
             region.notifyOnExit = false
             manager.startMonitoring(for: region)
             regionMeta[identifier] = (candidate.eventID, candidate.title, candidate.startDate)
+            // Schon vor Ort, wenn die Überwachung startet → kein „Betreten“.
+            manager.requestState(for: region)
         }
+        saveMeta()
+    }
+
+    // Die App kann beim Betreten neu gestartet werden — Zuordnung merken.
+    private func saveMeta() {
+        let list = regionMeta.map { ["id": $0.key, "event": $0.value.eventID.uuidString, "title": $0.value.title, "start": $0.value.start.timeIntervalSince1970] as [String: Any] }
+        UserDefaults.standard.set(list, forKey: Self.metaKey)
+    }
+
+    private func loadMeta() {
+        let list = UserDefaults.standard.array(forKey: Self.metaKey) as? [[String: Any]] ?? []
+        for item in list {
+            guard let id = item["id"] as? String, let event = (item["event"] as? String).flatMap(UUID.init(uuidString:)),
+                  let title = item["title"] as? String, let start = item["start"] as? Double else { continue }
+            regionMeta[id] = (event, title, Date(timeIntervalSince1970: start))
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
+        guard state == .inside else { return }
+        let identifier = region.identifier
+        Task { @MainActor in await handleEntry(identifier: identifier) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
@@ -109,21 +139,37 @@ final class AttendanceLocationMonitor: NSObject, CLLocationManagerDelegate, Obse
     private func handleEntry(identifier: String) async {
         guard let meta = regionMeta[identifier] else { return }
         let now = Date()
-        // Fenster: 2h vor bis 5h nach Beginn — deckt frühes Eintreffen und
-        // längere Programme/Pausen ab, ohne beliebige spätere Besuche am
-        // selben Ort fälschlich zuzuordnen.
-        guard now >= meta.start.addingTimeInterval(-2 * 3600), now <= meta.start.addingTimeInterval(5 * 3600) else { return }
+        // Wunsch 16.12.2026: Gemerkt + zur Konzertzeit vor Ort = erlebt.
+        // Fenster: 1h vor bis 3h nach Beginn (Einlass bis Schluss), damit
+        // ein späterer Besuch am selben Ort nicht zählt.
+        guard now >= meta.start.addingTimeInterval(-3600), now <= meta.start.addingTimeInterval(3 * 3600) else { return }
         guard let repository, let auth, let userID = auth.userID, let token = auth.accessToken else { return }
-        if (try? await repository.hasAttended(eventID: meta.eventID, userID: userID, token: token)) == true { return }
+        if (try? await repository.hasAttended(eventID: meta.eventID, userID: userID, token: token)) != true {
+            try? await repository.setAttended(eventID: meta.eventID, attended: true, attendedAt: meta.start, verificationType: "location", userID: userID, token: token)
+        }
+        await scheduleJournalReminder(eventID: meta.eventID, title: meta.title, start: meta.start)
+    }
 
+    /// Nach dem Konzert (ca. Beginn + 2½ h) einmalig ans Tagebuch erinnern.
+    private func scheduleJournalReminder(eventID: UUID, title: String, start: Date) async {
+        let identifier = "attendance-journal-\(eventID.uuidString)"
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        guard !pending.contains(where: { $0.identifier == identifier }) else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Bist du gerade hier?"
-        content.body = "Warst du bei „\(meta.title)“? Tippe, um zu bestätigen."
+        content.title = "Wie war „\(title)“?"
+        content.body = "Du warst dort — als erlebt eingetragen. Halte deine Eindrücke im Konzerttagebuch fest."
         content.sound = .default
-        content.categoryIdentifier = Self.notificationCategoryID
-        content.userInfo = [Self.eventIDUserInfoKey: meta.eventID.uuidString, Self.eventTitleUserInfoKey: meta.title]
-        let request = UNNotificationRequest(identifier: "attendance-prompt-\(meta.eventID.uuidString)", content: content, trigger: nil)
-        try? await UNUserNotificationCenter.current().add(request)
+        content.categoryIdentifier = Self.journalCategoryID
+        content.userInfo = [Self.eventIDUserInfoKey: eventID.uuidString, Self.eventTitleUserInfoKey: title,
+                            Self.journalStartUserInfoKey: String(start.timeIntervalSince1970)]
+        let fire = max(start.addingTimeInterval(150 * 60), Date().addingTimeInterval(60))
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fire.timeIntervalSinceNow, repeats: false)
+        try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+    }
+
+    func presentJournal(title: String, start: Date) {
+        pendingJournal = ConcertJournalEntry(title: title, startsAt: start)
     }
 
     func presentConfirmation(eventID: UUID, title: String) {

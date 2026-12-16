@@ -1,5 +1,6 @@
 Neu in dieser Version
 
+• Erlebte Konzerte: Bist du bei einem gemerkten Konzert zur Konzertzeit vor Ort (Standort „Immer“), zählt es automatisch als erlebt. Nach dem Konzert kommt eine Mitteilung – Tippen öffnet den Tagebucheintrag.
 • Erinnerungen: Glocke auf der Konzertseite – Zeitpunkt frei wählen (1 Woche, Vortag, 1 Std. vorher oder eigene Zeit), mit Notiz.
 • Live-Aktivität: Nach Konzertbeginn steht dort „Konzert läuft“ statt „Beginn in 0:00“.
 • Weitere Duplikate werden automatisch zusammengeführt (z. B. gleicher Saal und gleiche Uhrzeit, ein Titel nennt die Werke, der andere die Mitwirkenden).
@@ -43,23 +44,3 @@ Wallet-Karte
 Chat
 • Antworten auf Nachrichten (nach rechts wischen oder langer Druck → „Antworten“), Fotos senden, „… schreibt“-Anzeige.
 • Chats erscheinen sofort (lokal gespeichert) und aktualisieren sich bei neuer Nachricht – kein ständiges Nachladen mehr.
-• Bei geteilten Konzerten: „Meinen Platz teilen“ und „Treffpunkt vorschlagen“ (langer Druck auf die Konzertkarte).
-
-Mitteilungen
-• Einstellungen zeigen, ob iOS Mitteilungen erlaubt, mit Knopf zu den iOS-Einstellungen.
-• Neu: „Testmitteilung senden“ – prüft, ob Mitteilungen bei dir ankommen.
-
-Wallet & Saalplan
-• Wallet-Karten aktualisieren sich, wenn sich Zeit, Titel oder Ort ändern; Absagen werden angezeigt. Am Abend erscheint die Karte in der Nähe der Spielstätte auf dem Sperrbildschirm.
-• Saalplan: eigenen Platz per Pin markieren.
-
-Rechtliches
-• Datenschutz, Nutzungsbedingungen und Impressum überarbeitet (vollständig, ohne Entwurfshinweis), Mindestalter 16 bei der Registrierung.
-• Neu unter Einstellungen: „Problem melden“. Konto löschen entfernt jetzt auch Chat- und Tagebuchfotos.
-
-Allgemein
-• Karte im Dunkelmodus: Stadt-Auswahl und Standort-Pfeil gut lesbar. Startbildschirm immer hell.
-• Profil lädt schneller, Listen scrollen flüssiger.
-• Mehr Texte auf Englisch.
-
-Chat mit Freunden
