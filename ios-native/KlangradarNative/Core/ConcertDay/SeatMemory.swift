@@ -113,8 +113,12 @@ final class SeatMemory: @unchecked Sendable {
 
     /// Gemeinsam gelernte Bezeichnungen laden (einmal pro App-Start).
     private var loadedRemote = false
+    private func markLoaded() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let skip = loadedRemote; loadedRemote = true; return skip
+    }
     func loadShared(repository: UserRepository?) async {
-        lock.lock(); let skip = loadedRemote; loadedRemote = true; lock.unlock()
+        let skip = markLoaded()
         guard !skip, let repository else { return }
         let rows: [JSONObject] = (try? await repository.client.rpc("seat_label_dictionary")) ?? []
         var remote: [String: SeatParser.Kind] = [:]
