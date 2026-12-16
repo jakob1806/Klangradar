@@ -199,13 +199,13 @@ struct ConcertLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(evening.shortPhaseLabel).font(.caption2.weight(.semibold)).foregroundStyle(islandAccent).lineLimit(1)
-                        if let next = evening.next, !evening.isCancelled {
+                        if let next = evening.next, !evening.isCancelled, !evening.showsPlaying {
                             Text(timerInterval: evening.now...next.time, countsDown: true)
                                 .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: 120, alignment: .leading)
                         } else {
-                            Text(evening.isCancelled ? "Abgesagt" : "Vorbei").font(.system(size: 22, weight: .bold, design: .rounded))
+                            Text(evening.isCancelled ? "Abgesagt" : (evening.isPlaying ? "Konzert läuft" : "Vorbei")).font(.system(size: 22, weight: .bold, design: .rounded))
                         }
                     }
                     .padding(.leading, 6)
@@ -276,11 +276,18 @@ private struct Evening {
     }
 
     var next: Station? { stations.first { $0.time > now } }
+    /// Konzert läuft (Beginn vorbei, Ende noch nicht erreicht).
+    /// Statt Countdown „Konzert läuft“ zeigen (nicht während der Pause).
+    var showsPlaying: Bool { isPlaying && next?.id != "second" }
+    /// Unterzeile dazu: „Pause ca. 20:15“ / „Ende ca. 21:30“.
+    var playingDetail: String { next.map { "\($0.label)\($0.estimated ? " ca." : "") \(clock($0.time))" } ?? "Viel Freude!" }
+    var isPlaying: Bool { !isCancelled && now >= start && now < (state.endAt ?? start.addingTimeInterval(3 * 3600)) }
     var previous: Station? { stations.last { $0.time <= now } }
 
     var phaseLabel: String {
         if isCancelled { return "Abgesagt" }
-        guard let next else { return "Konzert vorbei" }
+        if showsPlaying { return playingDetail }
+        guard let next else { return isPlaying ? "Konzert läuft" : "Konzert vorbei" }
         switch next.id {
         case "doors": return "Einlass in"
         case "start": return previous?.id == "doors" ? "Einlass läuft · Beginn in" : "Beginn in"
@@ -294,13 +301,14 @@ private struct Evening {
     /// Kurzform für die Dynamic Island (kein „Einlass läuft · …“).
     var shortPhaseLabel: String {
         if isCancelled { return "Abgesagt" }
+        if showsPlaying { return playingDetail }
         switch next?.id {
         case "doors": return "Einlass in"
         case "start": return "Beginn in"
         case "pause": return "Pause in"
         case "second": return "Pause · noch"
         case "end": return "Ende in"
-        default: return "Vorbei"
+        default: return isPlaying ? "Konzert läuft" : "Vorbei"
         }
     }
 
@@ -337,12 +345,12 @@ private struct CountdownText: View {
     let evening: Evening
     let size: CGFloat
     var body: some View {
-        if let next = evening.next {
+        if let next = evening.next, !evening.showsPlaying {
             Text(timerInterval: evening.now...next.time, countsDown: true)
                 .font(.system(size: size, weight: .bold, design: .rounded).monospacedDigit())
                 .multilineTextAlignment(.trailing)
         } else {
-            Text("Vorbei").font(.system(size: size, weight: .bold, design: .rounded))
+            Text(evening.showsPlaying ? "Läuft" : "Vorbei").font(.system(size: size, weight: .bold, design: .rounded))
         }
     }
 }
@@ -416,14 +424,14 @@ private struct LockScreenConcertView: View {
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(evening.phaseLabel).font(.caption.weight(.semibold)).foregroundStyle(islandAccent).lineLimit(1)
-                    if let next = evening.next, !evening.isCancelled {
+                    if let next = evening.next, !evening.isCancelled, !evening.showsPlaying {
                         Text(timerInterval: evening.now...next.time, countsDown: true)
                             .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: 150, alignment: .leading)
                     } else {
-                        Text(evening.isCancelled ? "Abgesagt" : "Vorbei")
+                        Text(evening.isCancelled ? "Abgesagt" : (evening.isPlaying ? "Konzert läuft" : "Vorbei"))
                             .font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.white)
                     }
                 }

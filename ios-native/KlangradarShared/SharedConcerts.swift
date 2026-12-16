@@ -140,3 +140,15 @@ struct ConcertActivityAttributes: ActivityAttributes {
     let start: Date
 }
 #endif
+
+extension ConcertActivityAttributes.ContentState {
+    /// 16.12.2026: nächster Schritt des Abends – als staleDate gesetzt, damit
+    /// iOS die Live-Aktivität genau dann neu zeichnet (sonst „Beginn in 0:00“).
+    func nextStationDate(start: Date, after now: Date = .now) -> Date? {
+        [doorsAt, startAt ?? start, pauseAt, pauseEndAt, endAt].compactMap { $0 }.filter { $0 > now }.min()
+    }
+
+    func staleDate(start: Date) -> Date {
+        nextStationDate(start: start) ?? (endAt ?? (startAt ?? start).addingTimeInterval(3 * 3600)).addingTimeInterval(1800)
+    }
+}

@@ -119,7 +119,7 @@ final class ConcertSync {
                 state.programTitles = program.map(\.0)
                 state.programMinutes = program.map(\.1)
             }
-            let content = ActivityContent(state: state, staleDate: (state.endAt ?? concert.start.addingTimeInterval(3 * 3600)).addingTimeInterval(1800))
+            let content = ActivityContent(state: state, staleDate: state.staleDate(start: concert.start))
             // Mit Push-Token (06.11.2026): Server-Updates bei Absage,
             // Zeit- oder Besetzungsänderung.
             if let activity = try? Activity.request(attributes: attributes, content: content, pushType: .token) {
