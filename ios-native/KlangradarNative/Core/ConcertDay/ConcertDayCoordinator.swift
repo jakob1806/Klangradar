@@ -41,7 +41,7 @@ final class ConcertDayCoordinator {
             state.leaveAt = plan.leaveAt
             state.travel = plan.travel
             if let times = plan.times { state.apply(times) } else if let pause = plan.pauseAt { state.pauseAt = pause }
-            await activity.update(ActivityContent(state: state, staleDate: plan.start.addingTimeInterval(3 * 3600)))
+            await activity.update(ActivityContent(state: state, staleDate: state.staleDate(start: plan.start)))
         }
     }
 
