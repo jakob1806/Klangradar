@@ -658,11 +658,13 @@ private struct TicketSeatEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fertig") {
                         SharedSeatStore.save(seat, forSlug: event.slug)
+                        SeatMemory.shared.learnFromCorrection(final: seat, repository: SocialStore.shared.repository, token: SocialStore.shared.token)
                         Haptics.confirm()
                         dismiss()
                     }
                 }
             }
+            .task { await SeatMemory.shared.loadShared(repository: SocialStore.shared.repository) }
             .photosPicker(isPresented: $showsPhotoPicker, selection: $ticketPick, matching: .images)
             .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.pdf, .image]) { result in
                 guard case let .success(url) = result else { return }
@@ -750,6 +752,8 @@ private struct TicketSeatEditor: View {
             // Platz aus dem Ticket übernehmen, nur leere Felder füllen.
             let scan = await TicketStore.detectSeatAndText(in: pages ?? [image])
             let found = scan.seat
+            // 16.12.2026: für das Lernen aus Korrekturen merken.
+            SeatMemory.shared.remember(scanText: scan.text, parsed: found)
             // 14.11.2026: passt das Ticket zu diesem Konzert (Datum, Ort, Titel)?
             let match = TicketMatch.check(text: scan.text, title: event.title, venue: event.venues?.name, start: event.startDate)
             ticketMismatch = match.isSuspicious ? match : nil

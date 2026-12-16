@@ -19,7 +19,7 @@ enum SeatParser {
         var box: CGRect?
     }
 
-    enum Kind: CaseIterable { case area, row, seat, entrance, floor }
+    enum Kind: String, CaseIterable, Sendable { case area, row, seat, entrance, floor, category }
 
     /// Bezeichnung → Art. Schlüssel kleingeschrieben, ohne Satzzeichen.
     static let dictionary: [String: Kind] = {
@@ -30,6 +30,11 @@ enum SeatParser {
         for w in ["platz", "sitz", "sitzplatz", "pl", "seat", "p", "nr", "platznr", "platz-nr"] { d[w] = .seat }
         for w in ["eingang", "einlass", "tür", "tuer", "tor", "gate", "entrance", "zugang", "aufgang", "portal", "door"] { d[w] = .entrance }
         for w in ["etage", "ebene", "stock", "geschoss", "level", "floor"] { d[w] = .floor }
+        // 16.12.2026: weitere Schreibweisen von Tickets.
+        for w in ["sitznr", "sitz-nr", "platznummer", "sitznummer", "seat-no", "seatno", "stuhl"] { d[w] = .seat }
+        for w in ["reihennr", "reihe-nr", "reihen-nr", "reihennummer", "row-no"] { d[w] = .row }
+        for w in ["eingangstür", "zugangstür", "saaltür", "türe", "einlasstür", "eing"] { d[w] = .entrance }
+        for w in ["seite", "zone", "abschnitt", "ring", "logenreihe"] { d[w] = .area }
         return d
     }()
 
@@ -54,6 +59,21 @@ enum SeatParser {
         return .generic
     }
 
+    /// Fest eingebaute Bezeichnungen, dann gelernte (SeatMemory).
+    static func kindOf(_ key: String) -> Kind? {
+        dictionary[key] ?? SeatMemory.shared.kind(for: key)
+    }
+
+    /// Kategorie: „Kat. V“, „Kategorie 2“, „Preiskategorie A“, „PK 3“, „Category B“.
+    static func categoryValue(in text: String) -> String? {
+        let pattern = #"(?i)\b(?:preis|platz)?(?:kat(?:egorie)?|category|pk)\b\.?\s*:?\s*([A-Z0-9]{1,2}|[IVX]{1,4})(?![\w])"#
+        guard let r = text.range(of: pattern, options: .regularExpression) else { return nil }
+        let match = String(text[r])
+        guard let v = match.split(whereSeparator: { $0 == " " || $0 == ":" || $0 == "." }).last.map(String.init),
+              key(v) != "kat", key(v) != "pk" else { return nil }
+        return v.uppercased()
+    }
+
     static func key(_ token: String) -> String {
         token.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
     }
@@ -76,8 +96,9 @@ enum SeatParser {
             // „am Einlass vor“, „Einlass wird kontrolliert“: Füllwörter sind kein Eingang.
             guard v.count <= 14, !stopwords.contains(v.lowercased()) else { return false }
             return v.count <= 3 || v.rangeOfCharacter(from: .decimalDigits) != nil || v.first?.isUppercase == true
-        case .area: return v.count <= 28 && dictionary[key(v)] != .row && dictionary[key(v)] != .seat
+        case .area: return v.count <= 28 && kindOf(key(v)) != .row && kindOf(key(v)) != .seat
         case .floor: return v.count <= 14
+        case .category: return v.count <= 4
         }
     }
 
@@ -105,6 +126,14 @@ enum SeatParser {
             hits.append(Hit(kind: kind, label: label.trimmingCharacters(in: .punctuationCharacters), value: value, score: score))
         }
 
+        // 16.12.2026: Preiskategorie (steht sonst auf der Ausschlussliste).
+        if let category = lines.lazy.compactMap({ categoryValue(in: $0.text) }).first {
+            hits.append(Hit(kind: .category, label: "Kategorie", value: category, score: 3))
+        }
+        if fullText.range(of: #"(?i)freie platzwahl|stehplatz|unnummeriert"#, options: .regularExpression) != nil {
+            hits.append(Hit(kind: .area, label: "Bereich", value: fullText.range(of: #"(?i)stehplatz"#, options: .regularExpression) != nil ? "Stehplatz" : "Freie Platzwahl", score: 1))
+        }
+
         for (index, line) in lines.enumerated() {
             // Teile einer Zeile: „Tür M, 2. OG“ → „Tür M“ + „2. OG“
             let segments = line.text.components(separatedBy: CharacterSet(charactersIn: ",;"))
@@ -120,7 +149,7 @@ enum SeatParser {
                 guard !tokens.isEmpty else { continue }
 
                 // Tabellenkopf: nur Bezeichnungen → Werte in der nächsten Zeile (spaltenweise über Lage).
-                let kinds = tokens.compactMap { dictionary[key($0)] }
+                let kinds = tokens.compactMap { kindOf(key($0)) }
                 if kinds.count >= 2, kinds.count == tokens.count {
                     if let values = valuesBelow(lines, index), values.count == kinds.count {
                         for (k, (t, v)) in zip(kinds, zip(tokens, values)) { add(k, t, v, score: 4) }
@@ -137,19 +166,19 @@ enum SeatParser {
                 let lead = tokens.first.map(key) ?? ""
                 let second = tokens.count > 1 ? key(tokens[1]) : ""
                 if (areaWords.contains(lead) || (lead.range(of: #"^\d+$"#, options: .regularExpression) != nil && areaWords.contains(second))),
-                   tokens.count <= 4, !tokens.dropFirst().contains(where: { dictionary[key($0)] == .row || dictionary[key($0)] == .seat }) {
+                   tokens.count <= 4, !tokens.dropFirst().contains(where: { kindOf(key($0)) == .row || kindOf(key($0)) == .seat }) {
                     add(.area, "Bereich", segment, score: 3); continue
                 }
                 // Paare „Bezeichnung Wert“, auch mehrere je Zeile („Reihe 14 Platz 22“).
                 var k = 0
                 var consumed = false
                 while k < tokens.count {
-                    if let kind = dictionary[key(tokens[k])], kind != .floor {
+                    if let kind = kindOf(key(tokens[k])), kind != .floor {
                         let isShort = key(tokens[k]).count <= 2
                         if k + 1 < tokens.count {
                             let next = tokens[k + 1]
                             if isShort && next.first?.isNumber != true { k += 1; continue }
-                            if dictionary[key(next)] == nil {
+                            if kindOf(key(next)) == nil {
                                 add(kind, tokens[k], next, score: tokens[k].hasSuffix(":") ? 3 : 2)
                                 consumed = true; k += 2; continue
                             }
@@ -207,6 +236,7 @@ enum SeatParser {
         }
         if let h = best(.entrance) { seat.entrance = h.value; seat.entranceLabel = label(h, default: "Eingang") }
         if let h = best(.floor) { seat.extras.append(.init(label: "Etage", value: h.value)) }
+        if let h = best(.category) { seat.extras.append(.init(label: "Kategorie", value: h.value)) }
         return seat
     }
 
@@ -236,7 +266,7 @@ enum SeatParser {
                 .min { $0.0 < $1.0 }?.1
         }
         let next = lines[index + 1].text
-        return next.count <= 20 && dictionary[key(next.split(separator: " ").first.map(String.init) ?? "")] == nil ? next : nil
+        return next.count <= 20 && kindOf(key(next.split(separator: " ").first.map(String.init) ?? "")) == nil ? next : nil
     }
 
     private static func valuesBelow(_ lines: [Line], _ index: Int) -> [String]? {
