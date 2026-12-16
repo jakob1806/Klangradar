@@ -18,7 +18,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             intentIdentifiers: [],
             options: []
         )
-        UNUserNotificationCenter.current().setNotificationCategories(Set([category] + PushRegistration.serverCategories))
+        let journalCategory = UNNotificationCategory(
+            identifier: AttendanceLocationMonitor.journalCategoryID,
+            actions: [UNNotificationAction(identifier: "ATTENDANCE_JOURNAL_WRITE", title: "Tagebuch schreiben", options: [.foreground])],
+            intentIdentifiers: [], options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories(Set([category, journalCategory] + PushRegistration.serverCategories))
         return true
     }
 
@@ -89,6 +94,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
               let eventID = UUID(uuidString: eventIDString) else { return }
         guard actionIdentifier != "ATTENDANCE_NO" else { return }
         let title = fields[AttendanceLocationMonitor.eventTitleUserInfoKey] ?? "diesem Konzert"
+        if let start = fields[AttendanceLocationMonitor.journalStartUserInfoKey].flatMap(Double.init) {
+            AttendanceLocationMonitor.shared.presentJournal(title: title, start: Date(timeIntervalSince1970: start))
+            return
+        }
         AttendanceLocationMonitor.shared.presentConfirmation(eventID: eventID, title: title)
     }
 }

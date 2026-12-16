@@ -234,9 +234,8 @@ struct RootTabView: View {
         .task {
             // Nutzerwunsch: automatische, standortbasierte Erkennung "warst
             // du bei diesem gemerkten Konzert?" — läuft passiv im
-            // Hintergrund (Geofencing), markiert nie selbstständig, fragt
-            // immer per eigenem Popup nach (siehe AttendanceLocationMonitor,
-            // .sheet unten). requestAlwaysAuthorizationIfNeeded() ist ein
+            // Hintergrund (Geofencing). Seit 16.12.2026: zur Konzertzeit vor
+            // Ort = automatisch erlebt, danach Tagebuch-Erinnerung. requestAlwaysAuthorizationIfNeeded() ist ein
             // No-Op, solange der Zugriff bereits "Immer" ist oder verweigert
             // wurde — kein wiederholtes Nachfragen.
             attendanceMonitor.configure(repository: environment.restClient.map(UserRepository.init(client:)), auth: auth)
@@ -248,6 +247,9 @@ struct RootTabView: View {
                 Task { await attendanceMonitor.confirmPendingAttendance(accepted: accepted) }
             }
             .presentationDetents([.height(260)])
+        }
+        .sheet(item: $attendanceMonitor.pendingJournal) { entry in
+            NavigationStack { ConcertJournalEditor(existing: entry) }
         }
         .fullScreenCover(isPresented: $showsOnboarding) {
             OnboardingView(
