@@ -80,3 +80,4 @@ doppelt gebaute Features (Coach vs. Personal Concierge), ein komplett
 | Claude | 2026-12-07 | claude/bulk-edit-tagebuch (abgeschlossen, PR #478) | Admin: Mehrfachbearbeitung mit allen Feldern inkl. Programm/Mitwirkende; Tagebuch-Leseansicht; Musikgeschmack nur mit Klangradar-Einträgen |
 | Claude | 2026-12-07 | claude/ingest-staffeln | Import: Quellen gestaffelt statt gleichzeitig starten (geteiltes CPU-Limit), Zeitbudget für Folgeseiten |
 | Claude | 2026-12-20 | claude/liess-web-fixes (abgeschlossen) | Liess-Web-App neu gebaut: Speichern, Knöpfe, Navigation repariert |
+| Claude | 2026-12-21 | claude/liess-wohnung-3d (abgeschlossen) | Liess-Web-App neu gebaut: Wohnung in 3D (wohnung3d.html), Foto-Karte für den Saugroboter |
