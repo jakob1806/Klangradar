@@ -83,3 +83,4 @@ doppelt gebaute Features (Coach vs. Personal Concierge), ein komplett
 | Claude | 2026-12-21 | claude/liess-wohnung-3d (abgeschlossen) | Liess-Web-App neu gebaut: Wohnung in 3D (wohnung3d.html), Foto-Karte für den Saugroboter |
 | Claude | 2026-12-21 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: alle Räume zusammen, Rundgang in 3D |
 | Claude | 2026-12-22 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: 3D-Wohnung lässt sich wie eine Karte schieben, zoomen, drehen |
+| Claude | 2026-12-22 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Wischen in der 3D-Wohnung löst kein „Zurück“ mehr aus |
