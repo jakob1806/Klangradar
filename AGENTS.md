@@ -85,3 +85,4 @@ doppelt gebaute Features (Coach vs. Personal Concierge), ein komplett
 | Claude | 2026-12-22 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: 3D-Wohnung lässt sich wie eine Karte schieben, zoomen, drehen |
 | Claude | 2026-12-22 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Wischen in der 3D-Wohnung löst kein „Zurück“ mehr aus |
 | Claude | 2026-12-22 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Regler zum Neigen der 3D-Wohnung |
+| Claude | 2026-12-22 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Bücherregale in 3D mit Suche |
