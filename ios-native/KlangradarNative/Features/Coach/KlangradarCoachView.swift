@@ -548,6 +548,7 @@ struct CoachCheckinSheet: View {
 
 /// Leuchtender "Klang-Orb" als Gesicht der KI; atmet, schneller beim Nachdenken.
 struct CoachOrb: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var size: CGFloat = 34
     var isThinking = false
     @State private var pulse = false
@@ -565,6 +566,7 @@ struct CoachOrb: View {
         .scaleEffect(pulse ? 1.06 : 0.96)
         .shadow(color: .purple.opacity(0.35), radius: size * 0.25)
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: isThinking ? 0.8 : 2.4).repeatForever(autoreverses: true)) { pulse = true }
         }
         .accessibilityHidden(true)
@@ -696,6 +698,7 @@ struct TypewriterText: View {
 
 /// Springende Punkte mit wechselndem Status statt Spinner.
 struct CoachTypingIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase = 0
     @State private var bounce = false
     private let steps = ["Denke nach …", "Suche Antworten …", "Prüfe Spielpläne …", "Formuliere …"]
@@ -720,7 +723,7 @@ struct CoachTypingIndicator: View {
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 19, style: .continuous))
             Spacer(minLength: 0)
         }
-        .onAppear { bounce = true }
+        .onAppear { bounce = !reduceMotion }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1.6))
@@ -732,6 +735,7 @@ struct CoachTypingIndicator: View {
 
 /// Sanft bewegter Farbschimmer hinter dem Chat.
 struct CoachAmbientBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var isThinking: Bool
     @State private var drift = false
 
@@ -745,7 +749,7 @@ struct CoachAmbientBackground: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 1.2), value: isThinking)
-        .onAppear { withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drift = true } }
+        .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drift = true } } }
         .ignoresSafeArea()
     }
 }

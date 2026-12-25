@@ -1,0 +1,26 @@
+name: Uptime
+
+# Prüft alle 15 Minuten klangradar.com samt Datenbank (/api/health). Schlägt
+# der Lauf fehl, verschickt GitHub eine Mail (Einstellungen → Notifications →
+# Actions). GitHub startet geplante Läufe manchmal verspätet.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: admin/scripts
+      - run: node admin/scripts/smoke.mjs https://klangradar.com

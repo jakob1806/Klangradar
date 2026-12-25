@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ConsentAnalytics } from "@/components/consent-analytics";
+import { OG_IMAGE } from "@/lib/og-image";
 import { geistMono, geistSans } from "./fonts";
 
 export const metadata: Metadata = {
@@ -11,8 +12,9 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "Klangradar",
     locale: "de_DE",
-    images: [{ url: "/icon.png", width: 512, height: 512, alt: "Klangradar" }],
+    images: [OG_IMAGE],
   },
+  twitter: { card: "summary_large_image", images: [OG_IMAGE.url] },
 };
 
 export default function RootLayout({

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { unstable_cache } from "next/cache";
+import { createClient } from "@supabase/supabase-js";
+import { OG_IMAGE } from "@/lib/og-image";
 import { CountUp } from "@/components/motion/count-up";
 import { Reveal } from "@/components/motion/reveal";
 import { RotatingWord } from "@/components/motion/rotating-word";
@@ -15,6 +17,10 @@ export const metadata: Metadata = {
     title: "Klangradar für iPhone",
     description: "Das Konzertleben deiner Stadt in einer App.",
     url: "/",
+    type: "website",
+    siteName: "Klangradar",
+    locale: "de_DE",
+    images: [OG_IMAGE],
   },
 };
 
@@ -36,11 +42,14 @@ const IPHONE_FEATURES = [
   { title: "Fünf Städte", text: "München, Berlin, Hamburg, Wien und Frankfurt. Stadt wechseln mit einem Tipp." },
 ];
 
-async function loadStats() {
-  try {
-    const supabase = await createClient();
+// Eine Stunde gecacht: Die drei Zählungen liefen vorher bei jedem Aufruf der
+// Startseite. Ohne Cookies, weil nur öffentliche Zahlen gelesen werden.
+// Fehler werden geworfen, damit nie ein leeres Ergebnis im Cache landet.
+const countCatalogue = unstable_cache(
+  async () => {
+    const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
     const now = new Date().toISOString();
-    const [events, persons, ensembles] = await Promise.all([
+    const results = await Promise.all([
       supabase
         .from("events")
         .select("id", { count: "exact", head: true })
@@ -51,16 +60,46 @@ async function loadStats() {
       supabase.from("persons").select("id", { count: "exact", head: true }),
       supabase.from("ensembles").select("id", { count: "exact", head: true }),
     ]);
+    const failed = results.find((result) => result.error);
+    if (failed) throw new Error(`Kennzahlen: ${failed.error?.message || failed.status}`);
+    return results.map((result) => result.count ?? 0);
+  },
+  ["startseite-kennzahlen"],
+  { revalidate: 3600 },
+);
+
+async function loadStats() {
+  try {
+    const [events, persons, ensembles] = await countCatalogue();
     return [
-      { label: "kommende Konzerte", value: events.error ? null : events.count },
-      { label: "Künstlerinnen und Künstler", value: persons.error ? null : persons.count },
-      { label: "Ensembles", value: ensembles.error ? null : ensembles.count },
+      { label: "kommende Konzerte", value: events },
+      { label: "Künstlerinnen und Künstler", value: persons },
+      { label: "Ensembles", value: ensembles },
       { label: "Städte", value: CITIES.length },
-    ].filter((stat): stat is { label: string; value: number } => typeof stat.value === "number" && stat.value > 0);
+    ].filter((stat) => stat.value > 0);
   } catch {
     return [];
   }
 }
+
+// Strukturierte Daten für Suchmaschinen und KI-Antworten (schema.org).
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": "https://klangradar.com/#organisation", name: "Klangradar", url: "https://klangradar.com", logo: "https://klangradar.com/icon.png" },
+    { "@type": "WebSite", "@id": "https://klangradar.com/#webseite", name: "Klangradar", url: "https://klangradar.com", inLanguage: "de-DE", publisher: { "@id": "https://klangradar.com/#organisation" } },
+    {
+      "@type": "MobileApplication",
+      name: "Klangradar",
+      operatingSystem: "iOS",
+      applicationCategory: "EntertainmentApplication",
+      description: metadata.description,
+      image: "https://klangradar.com/og.png",
+      publisher: { "@id": "https://klangradar.com/#organisation" },
+      areaServed: CITIES.map((name) => ({ "@type": "City", name })),
+    },
+  ],
+};
 
 function AppStoreBadge() {
   return (
@@ -129,6 +168,7 @@ export default async function PublicHomePage() {
 
   return (
     <div className="overflow-hidden">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
       {/* Hero */}
       <section className="mx-auto flex max-w-6xl flex-col items-center gap-16 px-6 pb-24 pt-16 md:flex-row md:gap-10 md:pt-24">
         <div className="flex flex-1 flex-col items-start gap-7">

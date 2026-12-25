@@ -173,12 +173,13 @@ struct WelcomeStepView: View {
 
 /// Drei Reihen runder Porträts, die gegeneinander langsam durchlaufen.
 private struct PortraitMosaic: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let urls: [URL]
 
     var body: some View {
         GeometryReader { geo in
             let rowHeight = (geo.size.height - 24) / 3
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: urls.isEmpty)) { context in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: urls.isEmpty || reduceMotion)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 VStack(spacing: 12) {
                     ForEach(0..<3, id: \.self) { row in

@@ -16,6 +16,7 @@ import forge from "npm:node-forge@1.3.1";
 import { strToU8, zipSync } from "npm:fflate@0.8.2";
 import { PASS_IMAGES } from "../_shared/walletPassImages.ts";
 import { walletAuthToken } from "../_shared/walletToken.ts";
+import { rateLimitSubject, withinRateLimit } from "../_shared/rateLimit.ts";
 // Bildbibliothek erst bei Bedarf laden (08.11.2026): scheitert sie, wird
 // die Karte trotzdem erstellt – nur ohne Streifenbild.
 // 09.11.2026: statisch importiert – der dynamische Import wurde beim Deploy
@@ -196,6 +197,13 @@ function base64ToBytes(b64: string): Uint8Array {
 }
 
 Deno.serve(async (req) => {
+  // Anonym nutzbar (auch ohne Konto), deshalb begrenzt: jede Karte wird mit
+  // unserem Zertifikat signiert und gespeichert. null = interner Aufruf.
+  const subject = await rateLimitSubject(req);
+  if (subject && !(await withinRateLimit(subject, [{ bucket: "wallet-pass", limit: 40, windowSeconds: 3600 }]))) {
+    return new Response("Zu viele Wallet-Karten in kurzer Zeit. Bitte später erneut versuchen.", { status: 429 });
+  }
+  if (Number(req.headers.get("content-length") ?? 0) > 5_000_000) return new Response("Anfrage zu groß", { status: 413 });
   const url = new URL(req.url);
   // 09.11.2026: Die App kann den fertigen Bildstreifen mitschicken (POST,
   // JSON {strip1x, strip2x, strip3x} als Base64-PNG). Dann braucht der Server
