@@ -36,7 +36,7 @@ jobs:
       matrix:
         language: [actions, javascript-typescript, python, ruby]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
@@ -50,7 +50,7 @@ jobs:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !github.event.repository.private
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Neueste Xcode-Version wählen
         run: |
           XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)

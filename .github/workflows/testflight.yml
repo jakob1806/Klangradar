@@ -30,7 +30,7 @@ jobs:
       run:
         working-directory: ios-native
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Secrets vorhanden?
         id: check
