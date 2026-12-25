@@ -6,13 +6,20 @@ Stand: 25.12.2026
 
 | Was | Wie | Meldung |
 |---|---|---|
-| Webseite und Datenbank erreichbar | `uptime.yml`, alle 15 Minuten | Mail von GitHub |
+| Webseite und Datenbank erreichbar | `uptime.yml`, alle 2 Stunden | Mail von GitHub |
 | Fehler auf Webseite und Portal | `admin/src/instrumentation.ts` → `system_logs` (`web_error`) | Mail an die Redaktion, höchstens eine pro Stunde |
 | Abstürze und Hänger der iOS-App | MetricKit → `app_diagnostics` | tägliche Berichtsmail |
 | Importe und Datenqualität | `/source-health`, `/data-quality` | tägliche Berichtsmail |
 | Lücken in npm-Paketen | `dependency-audit.yml`, wöchentlich; Dependabot | Mail von GitHub, Update-PRs |
 
 Die Mails von GitHub gehen an die Person, die den Zeitplan der Datei zuletzt geändert hat.
+
+## Wenn das Repo privat ist
+
+- **Deploys:** Auf GitHub Free und Pro entfällt die Freigabe über das Environment `production`. Migrationen und Edge Functions starten deshalb nur noch von Hand: Actions → Workflow wählen → Run workflow.
+- **Secrets:** Auf GitHub Free sind Environment-Secrets nicht verfügbar. Liegen `SUPABASE_ACCESS_TOKEN` und `SUPABASE_DB_PASSWORD` nur im Environment, müssen sie zusätzlich als Repository-Secrets angelegt werden.
+- **Kosten:** Actions-Läufe verbrauchen das monatliche Kontingent, macOS-Läufe etwa das Zehnfache von Linux.
+- **CodeQL:** wird übersprungen, Code Scanning ist für private Repos kostenpflichtig.
 
 ## Tägliche Jobs einschalten (offen, Stand 25.12.2026)
 

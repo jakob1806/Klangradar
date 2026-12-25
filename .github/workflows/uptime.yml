@@ -1,11 +1,12 @@
 name: Uptime
 
-# Prüft alle 15 Minuten klangradar.com samt Datenbank (/api/health). Schlägt
+# Prüft alle 2 Stunden klangradar.com samt Datenbank (/api/health). Schlägt
 # der Lauf fehl, verschickt GitHub eine Mail (Einstellungen → Notifications →
-# Actions). GitHub startet geplante Läufe manchmal verspätet.
+# Actions). GitHub startet geplante Läufe manchmal verspätet. Nicht öfter:
+# In einem privaten Repo kostet jeder Lauf eine Actions-Minute.
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "37 */2 * * *"
   workflow_dispatch:
 
 permissions:
