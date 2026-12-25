@@ -4,7 +4,7 @@
 const base = (process.argv[2] ?? "https://klangradar.com").replace(/\/$/, "");
 const withDatabase = !process.argv.includes("--ohne-datenbank");
 
-/** @type {Array<{path: string, status: number, type?: string, contains?: string, location?: string}>} */
+/** @type {Array<{path: string, status: number, type?: string, contains?: string, location?: string, warnOn?: number, warning?: string}>} */
 const checks = [
   { path: "/", status: 200, type: "text/html", contains: "application/ld+json" },
   { path: "/datenschutz", status: 200, contains: "Datenschutz" },
@@ -21,7 +21,9 @@ const checks = [
   { path: "/events", status: 307, location: "/login" },
   { path: "/users", status: 307, location: "/login" },
   { path: "/veranstalter", status: 307, location: "/login" },
-  { path: "/api/cron/daily", status: 401 },
+  // 500 heißt: gesperrt, aber die täglichen Jobs laufen nicht. Nur Warnung,
+  // damit der Uptime-Alarm für echte Ausfälle reserviert bleibt.
+  { path: "/api/cron/daily", status: 401, warnOn: 500, warning: "CRON_SECRET fehlt in Vercel, tägliche Mails und Newsletter laufen nicht" },
   ...(withDatabase ? [{ path: "/api/health", status: 200, contains: '"ok":true' }] : []),
 ];
 
@@ -29,6 +31,10 @@ async function run(check) {
   const response = await fetch(base + check.path, { redirect: "manual", signal: AbortSignal.timeout(20_000) });
   const body = await response.text();
   const problems = [];
+  if (check.warnOn === response.status) {
+    console.log(`::warning::${check.path}: ${check.warning}`);
+    return problems;
+  }
   if (response.status !== check.status) problems.push(`Status ${response.status} statt ${check.status}`);
   if (check.type && !response.headers.get("content-type")?.includes(check.type)) problems.push(`Typ ${response.headers.get("content-type")}`);
   if (check.contains && !body.includes(check.contains)) problems.push(`„${check.contains}“ fehlt`);

@@ -14,6 +14,12 @@ Stand: 25.12.2026
 
 Die Mails von GitHub gehen an die Person, die den Zeitplan der Datei zuletzt geändert hat.
 
+## Tägliche Jobs einschalten (offen, Stand 25.12.2026)
+
+`/api/cron/daily` und `/api/cron/newsletter` antworten in Produktion mit „CRON_SECRET fehlt“. Damit laufen weder die tägliche Berichtsmail noch Erinnerungen, Promotion-Abläufe und Newsletter.
+
+Vercel → Projekt → Settings → Environment Variables → `CRON_SECRET` für Production anlegen (Wert: `openssl rand -hex 32`), danach neu deployen. **Vorher bedenken:** Ab dann gehen auch die aufgelaufenen E-Mails an Nutzer und Veranstalter raus.
+
 ## Backup einrichten (einmalig, noch offen)
 
 Ohne diese Schritte gibt es **kein** Backup durch `backup.yml`; der Lauf zeigt dann nur eine Warnung.
