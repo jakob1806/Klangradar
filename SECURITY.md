@@ -1,21 +1,10 @@
-# Security Policy
+# Sicherheit
 
-## Supported Versions
+Unterstützt wird immer nur der aktuelle Stand: die veröffentlichte App-Version, klangradar.com und der Branch `main`.
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+## Schwachstelle melden
+Bitte **nicht** als öffentliches Issue, sondern per E-Mail an redaktion@klangradar.com mit dem Betreff „Sicherheit“. Hilfreich sind betroffene Adresse oder Funktion, Schritte zum Nachstellen und mögliche Folgen.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+Bitte greif nicht auf Daten anderer Personen zu und teste keine Überlastung.
 
-## Reporting a Vulnerability
-
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Der Stand der letzten Prüfung steht in [docs/11-security-status.md](docs/11-security-status.md).

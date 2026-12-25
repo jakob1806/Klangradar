@@ -28,6 +28,8 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    # Code Scanning gibt es in privaten Repos nur kostenpflichtig.
+    if: "!github.event.repository.private"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -45,7 +47,7 @@ jobs:
 
   analyze-swift:
     name: Analyze (swift)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !github.event.repository.private
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4

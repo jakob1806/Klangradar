@@ -28,6 +28,10 @@ concurrency:
 
 jobs:
   migrate:
+    # In einem privaten Repo gibt es auf GitHub Free/Pro keine Required
+    # Reviewer. Damit nichts ungeprüft in Produktion landet, startet der Deploy
+    # dort nur per Knopf (Actions → Run workflow).
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-latest
     environment: production
     steps:

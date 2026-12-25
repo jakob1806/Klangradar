@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { hasLiessAccess, isLiessPath, isOpenLiessFile, LIESS_COOKIE, liessGatePage } from "@/lib/liess-access";
+import { isMachinePath, isProtectedSection, isPublicPath } from "@/lib/public-routes";
 import { updateSession } from "@/lib/supabase/proxy";
 
-// "/einladung": Team-Einladungsseite — das Token ist der Zugang, Annehmen
-// verlangt dort zusätzlich einen Login (siehe einladung/[token]).
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/no-access", "/impressum", "/datenschutz", "/nutzungsbedingungen", "/einladung", "/f/", "/e/"];
 // Erfordert Login, aber NICHT admin/editor-Rolle — Veranstalter-Portal,
 // Berechtigung läuft pro Zeile über entity_claims (RLS), nicht über die
 // globale user_roles-Gate. Bewusst ein eigenes Array statt in PUBLIC_PATHS
@@ -12,26 +11,35 @@ const PUBLIC_PATHS = ["/login", "/auth/callback", "/no-access", "/impressum", "/
 // Falle für eine spätere versehentliche vollständige Öffnung.
 const AUTH_ONLY_PATHS = ["/veranstalter"];
 
-// Webhooks (Stripe) authentifizieren sich per Signatur, nicht per Login.
-// Vorher leitete der Proxy sie auf /login um — Stripe folgt keinen
-// Redirects, bezahlte Promotionen blieben dadurch auf "Zahlung ausstehend".
-// "/.well-known/": Apple-App-Site-Association für Universal Links.
-const MACHINE_PATHS = ["/api/webhooks/", "/api/cron/", "/api/calendar/", "/api/email/", "/.well-known/"];
-
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (MACHINE_PATHS.some((path) => pathname.startsWith(path))) {
+  // Private Familien-App: eigenes Passwort, kein Klangradar-Login.
+  if (isLiessPath(pathname)) {
+    const open = isOpenLiessFile(pathname) || (await hasLiessAccess(request.cookies.get(LIESS_COOKIE)?.value));
+    const response = open
+      ? NextResponse.next()
+      : new NextResponse(liessGatePage(), {
+          status: 401,
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        });
+    response.headers.set("x-robots-tag", "noindex, nofollow");
+    return response;
+  }
+  if (isMachinePath(pathname)) {
     return NextResponse.next();
   }
   const { response, user, supabase } = await updateSession(request);
 
-  // "/" braucht einen exakten Vergleich statt startsWith — sonst wäre
-  // JEDER Pfad ("/events" etc.) über "/".startsWith("/") mit-öffentlich.
-  if (pathname === "/" || PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {
+  if (isPublicPath(pathname)) {
     return response;
   }
 
   if (!user) {
+    // Unbekannte Adresse: 404-Seite statt Login (Rewrite auf eine Route, die
+    // es nicht gibt, damit Next not-found.tsx mit Status 404 ausliefert).
+    if (!isProtectedSection(pathname)) {
+      return NextResponse.rewrite(new URL("/_nicht-gefunden", request.url));
+    }
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirectTo", pathname);
     return NextResponse.redirect(loginUrl);
@@ -58,5 +66,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|prototypes(?:/|$)|liess(?:/|$)|app-preview/|email/|favicon.ico|.*\\.svg$).*)"],
+  matcher: ["/((?!_next/static|_next/image|prototypes(?:/|$)|app-preview/|email/|favicon.ico|.*\\.svg$).*)"],
 };

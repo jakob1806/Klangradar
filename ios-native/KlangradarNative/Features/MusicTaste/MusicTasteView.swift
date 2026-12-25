@@ -5,6 +5,7 @@
 import SwiftUI
 
 struct MusicTasteView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var auth: AuthStore
     let repository: UserRepository
     let contentRepository: any ContentRepository
@@ -555,7 +556,7 @@ struct MusicTasteView: View {
                             ZStack {
                                 Circle().fill(Color(red: 0.05, green: 0.45, blue: 1.0)).frame(width: 120, height: 120)
                                     .scaleEffect(shazam.isListening ? 1.08 : 1)
-                                    .animation(shazam.isListening ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true) : .default, value: shazam.isListening)
+                                    .animation(shazam.isListening && !reduceMotion ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true) : .default, value: shazam.isListening)
                                 Image(systemName: "shazam.logo.fill").font(.system(size: 56)).foregroundStyle(.white)
                             }
                         }

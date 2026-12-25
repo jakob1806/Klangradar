@@ -1,0 +1,78 @@
+name: Datenbank-Backup
+
+# Wöchentlich: Datenbank sichern, verschlüsselt in einen PRIVATEN
+# S3-kompatiblen Speicher (z. B. Cloudflare R2) legen und das Zurückspielen in
+# eine frische lokale Supabase-Datenbank testen. Niemals als Actions-Artefakt
+# ablegen: Das Repo ist öffentlich. Einrichtung: docs/19-betrieb.md
+on:
+  schedule:
+    - cron: "23 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET }}
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - name: Eingerichtet?
+        id: check
+        run: |
+          for name in BACKUP_DB_URL BACKUP_PASSPHRASE BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::warning::Es gibt KEIN Backup: $name fehlt (Einrichtung: docs/19-betrieb.md)"
+              echo "ok=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+
+      # pg_dump muss mindestens so neu sein wie der Server (Postgres 17).
+      - name: Postgres-17-Werkzeuge installieren
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yqq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      - name: Sichern und verschlüsseln
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          FILE="$RUNNER_TEMP/klangradar-$(date -u +%F-%H%M).sql.gpg"
+          backend/scripts/backup/backup.sh "$FILE"
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+
+      - name: Hochladen
+        if: steps.check.outputs.ok == 'true'
+        run: aws s3 cp "$FILE" "s3://$BACKUP_S3_BUCKET/" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+
+      - uses: supabase/setup-cli@v1
+        if: steps.check.outputs.ok == 'true'
+        with:
+          version: 2.109.1
+
+      - name: Zurückspielen testen
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          (cd backend && supabase db start)
+          backend/scripts/backup/restore.sh "$FILE"
+        env:
+          RESTORE_DB_URL: postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres

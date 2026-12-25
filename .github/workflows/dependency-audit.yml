@@ -1,0 +1,19 @@
+name: Dependency Audit
+
+# Wöchentlich statt auf PRs: eine neu gemeldete Lücke soll keinen fremden PR
+# blockieren. Bei Funden schlägt der Lauf fehl und GitHub schickt eine Mail.
+on:
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: admin

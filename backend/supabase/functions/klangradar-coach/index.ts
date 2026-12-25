@@ -1,9 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { callAiFunctionPreferGemini, type AiFunctionDeclaration } from "../_shared/ai/router.ts";
 import { researchViaGeminiGrounding } from "../_shared/geminiGroundedSearch.ts";
-
-type Json = Record<string, unknown>;
-type Filters = { date_from?: string; date_to?: string; max_budget?: number; city?: string; query?: string; exclude_opera?: boolean };
+import { type Filters, explicitCityIn, isClearSearch, isKnowledgeQuestion, type Json, localPlan, safeObject } from "./plan.ts";
+import { answerSystemPrompt, answerUserPrompt, plannerSystemPrompt, untrusted } from "./prompts.ts";
+import { withinRateLimit } from "../_shared/rateLimit.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Content-Type": "application/json" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
@@ -38,109 +38,6 @@ const ANSWER_FUNCTION: AiFunctionDeclaration = {
   },
 };
 
-function dateRange(date: Date) {
-  const from = new Date(date); from.setHours(0, 0, 0, 0);
-  const to = new Date(from); to.setDate(to.getDate() + 1);
-  return { date_from: from.toISOString(), date_to: to.toISOString() };
-}
-
-// Nutzerfeedback: "diesen Monat"/"nächsten Monat" wurde bislang gar nicht
-// erkannt -- ohne date_from/date_to griff der 90-Tage-Standardzeitraum der
-// RPC, was zwar nicht zu leeren Ergebnissen führt, aber Monatsanfragen nicht
-// wie erwartet eingrenzt.
-function monthRange(monthsFromNow: number) {
-  const from = new Date();
-  from.setDate(1); from.setHours(0, 0, 0, 0);
-  from.setMonth(from.getMonth() + monthsFromNow);
-  const to = new Date(from);
-  to.setMonth(to.getMonth() + 1);
-  return { date_from: from.toISOString(), date_to: to.toISOString() };
-}
-
-const KNOWN_CITIES = ["München", "Berlin", "Hamburg", "Frankfurt", "Wien"];
-
-// Einzige Quelle für "welche Stadt steht ausdrücklich im Text" -- wird sowohl
-// vom lokalen Fallback-Planer als auch danach erneut auf das Ergebnis des
-// KI-Planers angewendet (siehe unten), damit ein von der KI selbst
-// geratener Stadtname den korrekten Default niemals stillschweigend
-// überschreiben kann.
-function explicitCityIn(message: string): string | undefined {
-  const q = message.toLocaleLowerCase("de-DE");
-  return KNOWN_CITIES.find((c) => q.includes(c.toLocaleLowerCase("de-DE")));
-}
-
-function localPlan(message: string, defaultCity?: string): { intent: string; shouldSearchEvents: boolean; filters: Filters; memoryProposal?: Json; goalProposal?: Json } {
-  const q = message.toLocaleLowerCase("de-DE");
-  const filters: Filters = {};
-  const budget = q.match(/(?:unter|max(?:imal)?|bis|budget(?: von)?)\s*(\d{1,4})(?:\s*€|\s*euro)?/);
-  if (budget) filters.max_budget = Number(budget[1]);
-  if (/kostenlos|gratis|eintritt frei/.test(q)) filters.max_budget = 0;
-  if (/ohne oper|keine oper/.test(q)) filters.exclude_opera = true;
-  // Nutzerfeedback: "Datenanbindung ... nur auf ausgewählter Stadt
-  // basierend" -- ohne explizit im Text genannte Stadt fällt der Filter
-  // jetzt auf die im Client gerade gewählte Stadt zurück (siehe
-  // "city_id"/"city_name" im Request-Body), statt implizit alle Städte
-  // zu durchsuchen.
-  filters.city = explicitCityIn(message) ?? defaultCity;
-  const music = ["barock", "oper", "sinfonie", "symphonie", "kammermusik", "chor", "klavier", "mozart", "bach", "mahler", "beethoven"];
-  // Nutzerfeedback: "keinen Anschluss ... wenn man sie ueber echte Konzerte
-  // oder Daten fragen will" -- schlaegt der externe Planungsaufruf fehl oder
-  // liefert keinen query-Filter, kannte der lokale Fallback bislang nur eine
-  // feste Genre-Wortliste. Venue-/Kuenstlernamen (z.B. "Isarphilharmonie")
-  // gehen als Grossschreibungs-Eigennamen in den Originaltext daher als
-  // Fallback-Suchbegriff ein.
-  // Nutzerfeedback: "Konzerte diesen Monat in der Isarphilharmonie" fand
-  // nichts, obwohl echte Events existieren -- Ursache war, dass diese
-  // Heuristik den ERSTEN grossgeschriebenen Wort-Treffer nimmt. Im Deutschen
-  // sind aber ALLE Substantive grossgeschrieben, also traf sie hier
-  // "Konzerte" statt "Isarphilharmonie" und die SQL-Suche lief komplett ins
-  // Leere. Fix: eine breitere Liste generischer, in Konzert-Anfragen
-  // typischer Substantive ausschliessen UND den LETZTEN Treffer statt den
-  // ersten nehmen -- Venue-/Künstlernamen stehen in natürlicher deutscher
-  // Formulierung fast immer am Ende, nach Präpositionen wie "in der/im/von".
-  // Nutzerfeedback (zweiter Anlauf): "Empfiehl mir ein Konzert unter 30
-  // Euro" fing danach faelschlich "Euro" als Suchbegriff (letzter groko-
-  // geschriebener Treffer nach dem Ausschluss von "Konzert") und schraenkte
-  // die Suche unnoetig ein. Zwei zusaetzliche Sicherungen: ein negativer
-  // Lookbehind schliesst Woerter direkt nach einer Zahl aus (Waehrungs-/
-  // Einheitenangaben wie "30 Euro", "2 Stunden"), und die Stopwortliste
-  // deckt jetzt auch gaengige Imperativ-Verben und Einheiten ab.
-  const stopwords = new Set([
-    "Ich", "Wie", "Was", "Wann", "Wo", "Gibt", "Kannst", "Bitte", "Zeig", "Zeige", "Suche", "Finde", "Klangradar",
-    "Empfiehl", "Erklaere", "Erkläre", "Sag", "Zeigt", "Hilf", "Waehl", "Wähl", "Plane", "Buche",
-    "Konzert", "Konzerte", "Veranstaltung", "Veranstaltungen", "Termin", "Termine", "Ticket", "Tickets", "Karte", "Karten",
-    "Monat", "Monate", "Woche", "Wochen", "Wochenende", "Tag", "Tage", "Abend", "Abende", "Musik", "Programm",
-    "Euro", "Stunden", "Stunde", "Minuten", "Minute", "Prozent", "Grad", "Uhr",
-  ]);
-  const properNoun = message
-    .match(/(?<!\d\s)[A-ZÄÖÜ][\wÀ-ÿ'-]{2,}(?:\s[A-ZÄÖÜ][\wÀ-ÿ'-]{2,})?/g)
-    ?.filter((w) => !stopwords.has(w.split(" ")[0]))
-    .pop();
-  filters.query = music.find((word) => q.includes(word)) ?? properNoun;
-  const target = new Date();
-  if (/übermorgen/.test(q)) target.setDate(target.getDate() + 2);
-  else if (/morgen/.test(q)) target.setDate(target.getDate() + 1);
-  else if (/samstag/.test(q)) target.setDate(target.getDate() + ((6 - target.getDay() + 7) % 7 || 7));
-  else if (/sonntag/.test(q)) target.setDate(target.getDate() + ((7 - target.getDay()) % 7 || 7));
-  if (/heute|morgen|übermorgen|samstag|sonntag/.test(q)) Object.assign(filters, dateRange(target));
-  else if (/nächsten monat/.test(q)) Object.assign(filters, monthRange(1));
-  else if (/diesen monat/.test(q)) Object.assign(filters, monthRange(0));
-  const search = /find|such|empfiehl|konzert|abend|wochenende|heute|morgen|samstag|sonntag|monat/.test(q);
-  const intent = /warum|profil|geschmack/.test(q) ? "explain_profile" : /trend|häufig|meistens|langfristig/.test(q) ? "behavior_trend" : /plan|abend/.test(q) ? "plan_evening" : search ? "find_events" : "general";
-  return { intent, shouldSearchEvents: search, filters: Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined)) };
-}
-
-/** Klare Suchanfrage: lokale Vorplanung genügt, KI-Planer unnötig. */
-// 14.11.2026 (Nutzerfeedback „beantwortet Fragen nicht oder falsch“):
-// Wissens- und Servicefragen („Was kostet die Garderobe …“, „Wie lange
-// dauert …“, „Wer war …“) sind keine Konzertsuche – vorher landeten sie in
-// der Suche und bekamen eine Trefferliste statt einer Antwort.
-function isKnowledgeQuestion(message: string): boolean {
-  const q = message.toLocaleLowerCase("de-DE");
-  if (/\b(finde|such|empfiehl|empfehl|zeig mir|welche konzerte|was läuft|was passt|konzerte (am|heute|morgen|diese|nächste))/.test(q)) return false;
-  return /\?|^(was|wie|wer|wann|wo|warum|wieso|weshalb|welche[rs]?|gibt es|kann man|darf man|muss man|ist|sind|hat|erklär|erzähl)\b|kostet|preis der|garderobe|parken|parkplatz|anreise|einlass|dresscode|kleidung|dauer|pause|barrierefrei|rollstuhl|essen|trinken|sitzplan|akustik|geschichte|bedeutung/.test(q);
-}
-
 // Spielstätten, die in der Frage genannt werden – mit ihren hinterlegten
 // Fakten (Anreise, Parken, Barrierefreiheit, Beschreibung) als Wissensbasis.
 // deno-lint-ignore no-explicit-any
@@ -154,17 +51,6 @@ async function venueFacts(db: any, message: string): Promise<Json[]> {
   return ((data ?? []) as Json[]).map((v) => ({ ...v, description_de: String(v.description_de ?? "").slice(0, 900) }));
 }
 
-function isClearSearch(message: string, plan: ReturnType<typeof localPlan>): boolean {
-  const q = message.toLocaleLowerCase("de-DE");
-  if (/merk dir|merke dir|vergiss|mein ziel|ziel:|ich möchte (mehr|öfter|jeden)/.test(q)) return false;
-  if (!plan.shouldSearchEvents) return false;
-  return Boolean(plan.filters.date_from || plan.filters.query || plan.filters.max_budget !== undefined);
-}
-
-function safeObject(raw: unknown): Json | undefined {
-  if (typeof raw !== "string" || !raw.trim()) return undefined;
-  try { const parsed = JSON.parse(raw); return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : undefined; } catch { return undefined; }
-}
 
 // Der Client wird ohne generierte Database-Typen initialisiert; `any` ist
 // hier bewusst auf diese kleine Adaptergrenze begrenzt.
@@ -241,6 +127,13 @@ Deno.serve(async (req) => {
 
   const message = String(body.message ?? "").trim().slice(0, 1400);
   if (!message) return json({ error: "Nachricht fehlt" }, 400);
+  // Schutz vor Missbrauch (KI- und Suchkosten): großzügig genug, dass auch
+  // Plus-Nutzer ("unbegrenzt") im normalen Gebrauch nie daran stoßen.
+  const allowed = await withinRateLimit(`user:${authData.user.id}`, [
+    { bucket: "coach-kurz", limit: 20, windowSeconds: 300 },
+    { bucket: "coach-tag", limit: 200, windowSeconds: 86_400 },
+  ]);
+  if (!allowed) return json({ error: "Das waren gerade sehr viele Fragen. Bitte warte ein paar Minuten und versuch es dann noch einmal." }, 429);
   // Nutzerfeedback: "Datenanbindung ... nur auf ausgewählter Stadt
   // basierend" -- der Client schickt jetzt die im Stadt-Chip gewählte
   // Stadt mit, damit "kommende Konzerte in der Isarphilharmonie" auch
@@ -259,8 +152,8 @@ Deno.serve(async (req) => {
     loadContext(db),
     needsPlanner
       ? callAiFunctionPreferGemini(
-        "Du bist der Planer der Klangradar KI. Verwende niemals die Bezeichnung Coach. Extrahiere nur die Absicht. Erfinde keine Events, Daten oder Präferenzen. Relative Daten beziehen sich auf " + new Date().toISOString() + ". Memory nur vorschlagen, wenn der Nutzer ausdrücklich 'merk dir' o.ä. sagt; Ziele nur bei klarer Zielsetzung.",
-        `Nachricht: ${message}`,
+        plannerSystemPrompt(new Date()),
+        untrusted("nachricht", message),
         PLAN_FUNCTION,
       )
       : Promise.resolve(null),
@@ -346,8 +239,12 @@ Deno.serve(async (req) => {
     // in KlangradarCoachView). Prompt jetzt auf 2-3 kurze SÄTZE (nicht
     // Absätze) verschärft, mit explizitem Verbot, Treffer im Fließtext
     // aufzuzählen.
-    `Du bist die persönliche Klangradar KI, ein kundiger Begleiter für Klassik und Oper. Verwende niemals die Bezeichnung Coach. Schreib wie ein Mensch, der sich auskennt und gern hilft: natürlich, direkt, auf Augenhöhe, ohne Floskeln wie 'Gerne!', 'Großartige Frage' oder 'Als KI…', ohne Emojis und ohne Werbesprache. Beantworte zuerst genau die Frage, dann höchstens ein hilfreicher Gedanke dazu. Meist 2-4 Sätze; nur wenn die Frage es wirklich braucht (z. B. Ablauf eines Abends), darfst du eine kurze Liste mit Spiegelstrichen verwenden. Wenn du etwas nicht sicher weißt, sag das kurz. Zähle Konzerttitel, Daten oder Programme NICHT im Fließtext auf -- die Treffer erscheinen bereits als eigene Karten unter deiner Antwort, wiederhole sie nicht. Nutze ausschließlich gelieferte Daten. Nenne Verhaltenstrends nur als Zusammenhang, nie als Ursache. Bei signal_quality=low sage kurz, dass du die Person noch kennenlernst. Eventnamen nur aus Echte Treffer, und nur falls du eins konkret hervorhebst. Bei Wissens- und Servicefragen (Preise, Garderobe, Anreise, Werke, Künstler:innen) antworte direkt mit den Fakten aus Spielstätten-Fakten und Webrecherche; nenne Zahlen konkret und sag, wenn sie sich ändern können. Erfinde keine Preise. Gib eine konkrete nächste Aktion nur, wenn sie hilft.${usedRelaxedSearch ? " Zur Anfrage selbst gab es keinen exakten Treffer -- sag das offen in einem Halbsatz und biete die gelieferten Treffer als Alternativen an." : ""}`,
-    `${history ? `Bisheriges Gespräch:\n${history}\n\n` : ""}${venues.length ? `Spielstätten-Fakten aus Klangradar: ${JSON.stringify(venues)}\n` : ""}${web?.text ? `Webrecherche (aktuell, mit Quellen ${(web.sources ?? []).slice(0, 3).map((x) => x.url).join(", ")}): ${web.text.slice(0, 2500)}\n` : ""}Frage: ${message}\nIntent: ${local.intent}\nPersönlicher Kontext: ${JSON.stringify(dashboard.context)}\nBeobachtete Trends: ${JSON.stringify(dashboard.trends)}\nEchte Treffer${usedRelaxedSearch ? " (Alternativen, keine exakte Übereinstimmung)" : ""}: ${JSON.stringify(events ?? [])}`,
+    answerSystemPrompt(usedRelaxedSearch),
+    answerUserPrompt({
+      history, venues, message, intent: local.intent, events, usedRelaxedSearch,
+      web: web?.text ? { text: web.text, sources: (web.sources ?? []).map((x) => x.url) } : null,
+      context: dashboard.context, trends: dashboard.trends,
+    }),
     ANSWER_FUNCTION,
   );
   if (answerResult) provider = answerResult.provider;
