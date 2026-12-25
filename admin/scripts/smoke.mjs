@@ -21,6 +21,8 @@ const checks = [
   { path: "/events", status: 307, location: "/login" },
   { path: "/users", status: 307, location: "/login" },
   { path: "/veranstalter", status: 307, location: "/login" },
+  // Liess ist privat: ohne Passwort weder App noch 3D-Seiten.
+  ...["/liess", "/liess/index.html", "/liess/wohnung3d.html", "/liess/buecher3d.html"].map((path) => ({ path, status: 401, contains: "Privater Bereich" })),
   // 500 heißt: gesperrt, aber die täglichen Jobs laufen nicht. Nur Warnung,
   // damit der Uptime-Alarm für echte Ausfälle reserviert bleibt.
   { path: "/api/cron/daily", status: 401, warnOn: 500, warning: "CRON_SECRET fehlt in Vercel, tägliche Mails und Newsletter laufen nicht" },

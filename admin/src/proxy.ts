@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { hasLiessAccess, isLiessPath, isOpenLiessFile, LIESS_COOKIE, liessGatePage } from "@/lib/liess-access";
 import { isMachinePath, isProtectedSection, isPublicPath } from "@/lib/public-routes";
 import { updateSession } from "@/lib/supabase/proxy";
 
@@ -12,6 +13,18 @@ const AUTH_ONLY_PATHS = ["/veranstalter"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Private Familien-App: eigenes Passwort, kein Klangradar-Login.
+  if (isLiessPath(pathname)) {
+    const open = isOpenLiessFile(pathname) || (await hasLiessAccess(request.cookies.get(LIESS_COOKIE)?.value));
+    const response = open
+      ? NextResponse.next()
+      : new NextResponse(liessGatePage(), {
+          status: 401,
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        });
+    response.headers.set("x-robots-tag", "noindex, nofollow");
+    return response;
+  }
   if (isMachinePath(pathname)) {
     return NextResponse.next();
   }
@@ -53,5 +66,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|prototypes(?:/|$)|liess(?:/|$)|app-preview/|email/|favicon.ico|.*\\.svg$).*)"],
+  matcher: ["/((?!_next/static|_next/image|prototypes(?:/|$)|app-preview/|email/|favicon.ico|.*\\.svg$).*)"],
 };

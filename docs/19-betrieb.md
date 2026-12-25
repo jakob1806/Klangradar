@@ -14,6 +14,10 @@ Stand: 25.12.2026
 
 Die Mails von GitHub gehen an die Person, die den Zeitplan der Datei zuletzt geändert hat.
 
+## Liess (privat)
+
+`/liess` ist nur mit Passwort erreichbar. Es steht in Vercel als `LIESS_PASSWORT` (mindestens 12 Zeichen, Production). Fehlt es, bleibt der Bereich für alle gesperrt. Ein neues Passwort meldet alle Geräte ab; nach jeder Änderung neu deployen.
+
 ## Wenn das Repo privat ist
 
 - **Deploys:** Auf GitHub Free und Pro entfällt die Freigabe über das Environment `production`. Migrationen und Edge Functions starten deshalb nur noch von Hand: Actions → Workflow wählen → Run workflow.

@@ -13,7 +13,7 @@ const MACHINE_PATHS = ["/api/webhooks/", "/api/cron/", "/api/calendar/", "/api/e
 
 // Dateien, die Suchmaschinen, Browser und Link-Vorschauen ohne Login brauchen.
 // Bis Dezember 2026 leitete der Proxy sie auf /login um. Exakter Vergleich.
-const MACHINE_FILES = new Set(["/robots.txt", "/sitemap.xml", "/icon.png", "/apple-icon.png", "/og.png", "/api/health"]);
+const MACHINE_FILES = new Set(["/robots.txt", "/sitemap.xml", "/icon.png", "/apple-icon.png", "/og.png", "/api/health", "/api/liess-zugang"]);
 
 /** Erster Pfadteil aller geschützten Bereiche. Nur dafür da, Gästen bei
  * unbekannten Adressen eine 404-Seite statt des Logins zu zeigen: Fehlt hier
