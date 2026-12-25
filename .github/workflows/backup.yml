@@ -41,7 +41,7 @@ jobs:
           done
           echo "ok=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check.outputs.ok == 'true'
 
       # pg_dump muss mindestens so neu sein wie der Server (Postgres 17).
@@ -64,7 +64,7 @@ jobs:
         if: steps.check.outputs.ok == 'true'
         run: aws s3 cp "$FILE" "s3://$BACKUP_S3_BUCKET/" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.check.outputs.ok == 'true'
         with:
           version: 2.109.1
