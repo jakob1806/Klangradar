@@ -91,3 +91,4 @@ doppelt gebaute Features (Coach vs. Personal Concierge), ein komplett
 | Claude | 2026-12-23 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Bücherregale nach Räumen (buecher3d.html). Kein Bezug zu Klangradar-Features. |
 | Claude | 2026-12-23 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Bücherregale im ganzen Raum, Raumwahl. Kein Bezug zu Klangradar-Features. |
 | Claude | 2026-12-23 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Bereich „Verkäufe“. Kein Bezug zu Klangradar-Features. |
+| Claude | 2026-12-25 | claude/busy-clarke-xn23bk (abgeschlossen) | Liess-Web-App neu gebaut: Bücher in 3D mit weißen Regalen und sauber gestapelten Büchern |
